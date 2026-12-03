@@ -42,6 +42,12 @@ canvas{display:block}
 .eh{color:#8e8;min-width:62px}
 .ed{color:#bbb;font-size:12px;min-width:46px;text-align:right}
 #bWpn{font-size:13px;color:#d9c8ad;margin:4px 0}
+#bPlan{font-size:12px;color:#d9c8ad;background:rgba(0,0,0,.35);border:1px solid #3a2a1c;border-radius:8px;padding:4px 6px;margin:4px 0;max-height:62px;overflow:auto}
+#bPlan b{color:#f0c070}
+#bPlan .pi{display:inline-block;background:#2a1d13;border:1px solid #5a3d22;border-radius:6px;padding:1px 5px;margin:2px 3px 0 0}
+.eu .mv{background:#2a1d13;border:1px solid #8a5e30;color:#f3dcb0;border-radius:6px;padding:2px 7px;font-weight:700;font-family:inherit;font-size:13px}
+.eu .mv:disabled{opacity:.35}
+.ed{display:flex;align-items:center;gap:3px}
 #bAtks{display:grid;grid-template-columns:1fr 1fr;gap:5px}
 #bAtks .btn{padding:10px 6px;font-size:13.5px;text-align:center}
 .btn.atk{background:linear-gradient(#a03a20,#5a1d10);border-color:#f08050}

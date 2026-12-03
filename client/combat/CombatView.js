@@ -68,12 +68,16 @@ export class CombatView {
     this.snapshot = snapshot;
     const g = snapshot.grid, me = snapshot.units.find(u => u.id === 'player');
     const reach = new Map(snapshot.reachable.map(r => [r.i * g.n + r.j, r.cost]));
+    const planned = new Set((snapshot.plan || []).filter(a => a.type === 'step').map(a => a.i * g.n + a.j));
+    const pp = snapshot.planPos;
     const showReach = !busy && snapshot.phase === 'player' && !snapshot.result;
     for (let i = 0; i < g.n; i++) for (let j = 0; j < g.n; j++) {
       const k = i * g.n + j, m = this.cells[k], p = this.cellWorld(i, j);
       m.position.set(p.x, 0.07, p.z); m.visible = true;
       if (g.blocked[k]) { m.material.color.setHex(0x000000); m.material.opacity = 0.4; }
       else if (me && i === me.i && j === me.j) { m.material.color.setHex(0x3399ff); m.material.opacity = 0.5; }
+      else if (pp && i === pp.i && j === pp.j) { m.material.color.setHex(0x66e0ff); m.material.opacity = 0.55; }
+      else if (planned.has(k)) { m.material.color.setHex(0x66e0ff); m.material.opacity = 0.28; }
       else if (showReach && reach.has(k)) { m.material.color.setHex(0x44ff66); m.material.opacity = 0.25; }
       else m.material.opacity = 0;
     }
@@ -149,6 +153,7 @@ export class CombatView {
           break;
         }
         case 'heal': { const m = this.units.get(ev.unitId); if (m) R.floatText(m, '+' + ev.amount, '#55ee66'); break; }
+        case 'fail': { const m = this.units.get(ev.unitId); if (m) R.floatText(m, ev.reason, '#ffb070'); await wait(300); break; }
         case 'turnEnd': await wait(150); break;
         default: break;
       }

@@ -91,6 +91,9 @@ export class CombatController {
     const api = this.api;
     switch (a.id) {
       case 'attack': return this.run(api.combatAttack(a.index, this.snapshot.targetId));
+      case 'approach': return this.run(api.combatApproach(a.targetId));
+      case 'retreat': return this.run(api.combatRetreat(a.targetId));
+      case 'cancel': return this.run(api.combatCancelLast());
       case 'reload': return this.run(api.combatReload());
       case 'medkit': return this.run(api.combatUseMedkit());
       case 'wait': return this.run(api.combatWait());
@@ -118,7 +121,7 @@ export class CombatController {
     const before = Math.ceil(this.timer);
     this.timer -= dt;
     if (this.timer <= 0) { this.panel.log('⏱ Время вышло — ход переходит противнику'); this.run(this.api.combatEndTurn()); }
-    else if (Math.ceil(this.timer) !== before) this.panel.setTimer(this.timer, s);
+    else if (Math.ceil(this.timer) !== before) this.panel.setTimer(this.timer, s, this.busy);
   }
 
   async finish() {

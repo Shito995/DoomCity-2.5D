@@ -21,8 +21,11 @@ export function eventText(ev, nameOf) {
     case 'heal': return `💊 Лечение: +${ev.amount} ❤`;
     case 'reload': return `🔄 Перезарядка: +${ev.amount} патр.`;
     case 'wait': return `⏳ Вы ждёте (−${ev.ap} ОД)`;
-    case 'turnEnd': return null;
-    case 'roundSummary': return `📊 За раунд ${ev.round}: вы нанесли ${ev.dealt}, получили ${ev.taken} повреждений`;
+    case 'turnEnd': return '⏳ Ход сделан — раунд выполняется';
+    case 'roundSummary': return `📊 За раунд ${ev.round}: вы нанесли ${ev.dealt}, получили ${ev.taken}${ev.healed ? ', вылечили ' + ev.healed : ''}`;
+    case 'fail': return `⚠ ${nameOf(ev.unitId)}: ${ev.action} — ${ev.reason}`;
+    case 'planned': return null;
+    case 'cancelled': return `↩ Отменено: ${ev.action.label}`;
     case 'victory': return `🏆 ПОБЕДА! Всего: +${ev.loot.xp} ⭐, +${ev.loot.money} 💰`;
     case 'defeat': return '💀 Вы проиграли бой...';
     case 'fled': return '🏃 Вы сбежали из боя';
