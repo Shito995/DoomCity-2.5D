@@ -12,9 +12,9 @@ export class BuildingUI {
   }
 
   render(v) {
-    let h = `<h2>${v.icon} ${esc(v.title)}</h2><div class="npc"><div class="pt">${portraitHtml(v.npc?.art, v.npc?.emoji || '🙂')}</div><div class="say">${esc(v.text)}</div></div>`;
+    let h = `<h2>${v.icon} ${esc(v.title)}</h2>${v.about ? `<p class="about">${esc(v.about)}</p>` : ''}<div class="npc"><div class="pt">${portraitHtml(v.npc?.art, v.npc?.emoji || '🙂')}</div><div class="say">${esc(v.text)}</div></div>`;
     h += v.info.filter(i => i.startsWith('У вас')).map(i => `<p>${esc(i)}</p>`).join('');
-    h += v.actions.map(a => button(a.id, esc(a.label), { disabled: !a.enabled, arg: a.arg || '' })).join('');
+    h += v.actions.map(a => button(a.id, a.color ? `<span style="color:${esc(a.color)}">●</span> ${esc(a.label.replace(/^● /, ''))}` : esc(a.label), { disabled: !a.enabled, arg: a.arg || '' })).join('');
     h += v.info.filter(i => !i.startsWith('У вас')).map(i => `<div class="quest">${esc(i)}</div>`).join('');
     h += button('close', '🚪 Выйти на улицу');
     this.modal.show(h, async (act, arg) => {

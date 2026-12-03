@@ -53,6 +53,8 @@ export class CombatUI {
         <span class="ep">${portraitHtml(v.art, v.emoji)}</span><span class="en">${u.name} [${u.lvl}]</span>
         <span class="eh">${u.dead ? '☠ убит' : `❤ ${u.hp}/${u.maxHp}`}</span>${mv}</div>`;
     }).join('');
+    const tgt = s.units.find(u => u.id === s.targetId && !u.dead);
+    $('bDesc').textContent = tgt ? `${tgt.desc} Оружие: ${tgt.weaponName}.` : '';
     const w = s.weapon;
     $('bWpn').innerHTML = `${w.icon} <b>${w.name}</b> · дальность ${w.range}` + (w.clipMax ? ` · заряжено ${w.clip}/${w.clipMax} · патроны ${w.ammo}` : '');
     $('bPlan').innerHTML = `Затрачено ОД: <b>${s.apUsed}</b> / <b>${s.maxAp}</b>` +

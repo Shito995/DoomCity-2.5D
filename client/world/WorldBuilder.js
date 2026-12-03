@@ -50,6 +50,17 @@ export function buildChunk(def) {
     if (d.type === 'gateBar') {
       const bar = new THREE.Mesh(new THREE.BoxGeometry(d.w, 0.4, 0.4), M({ map: tex('tex_rust', 2, 1) }));
       bar.position.set(d.x, d.y, d.z); bar.castShadow = true; group.add(bar);
+    } else if (d.type === 'hole') {
+      // нора: тёмная яма и камни вокруг
+      const hole = new THREE.Mesh(new THREE.CircleGeometry(d.r, 20), new THREE.MeshBasicMaterial({ color: 0x080605 }));
+      hole.rotation.x = -Math.PI / 2; hole.position.set(d.x, 0.04, d.z); group.add(hole);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(d.r, 0.22, 6, 18), M({ color: 0x4a3a2a }));
+      rim.rotation.x = Math.PI / 2; rim.position.set(d.x, 0.08, d.z); rim.receiveShadow = true; group.add(rim);
+      for (let k = 0; k < 6; k++) {
+        const a = k / 6 * Math.PI * 2 + Math.random(), s = rnd(0.2, 0.45);
+        const st = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), M({ color: pick([0x5d5248, 0x4a423a]) }));
+        st.position.set(d.x + Math.cos(a) * (d.r + 0.4), s * 0.4, d.z + Math.sin(a) * (d.r + 0.4)); st.castShadow = true; group.add(st);
+      }
     }
   }
   for (const s of def.signs || []) { const sp = makeSign(s.text, s.w); sp.position.set(s.x, s.y, s.z); group.add(sp); }

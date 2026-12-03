@@ -26,8 +26,8 @@ export function makeHuman(c) {
   return g;
 }
 
-export function makeRat() {
-  const g = new THREE.Group(); const m = M({ color: 0x5b4a3c }), pk = M({ color: 0xb07a70 });
+export function makeRat(color = 0x5b4a3c) {
+  const g = new THREE.Group(); const m = M({ color }), pk = M({ color: 0xb07a70 });
   const body = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.5, 1.1), m); body.position.y = 0.38; g.add(body);
   const head = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.36, 0.5), m); head.position.set(0, 0.45, 0.75); g.add(head);
   for (const x of [-0.14, 0.14]) {
@@ -40,8 +40,8 @@ export function makeRat() {
   return g;
 }
 
-export function makeDog() {
-  const g = new THREE.Group(); const m = M({ color: 0x4a3b2e });
+export function makeDog(color = 0x4a3b2e) {
+  const g = new THREE.Group(); const m = M({ color });
   const body = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.55, 1.3), m); body.position.y = 0.8; g.add(body);
   const head = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.5), m); head.position.set(0, 1.05, 0.82); g.add(head);
   const snout = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.2, 0.3), M({ color: 0x2a2018 })); snout.position.set(0, 0.95, 1.15); g.add(snout);
@@ -57,11 +57,35 @@ export function makeDog() {
   return g;
 }
 
+// Арахноящер: восемь лап, спина и морда в роговых пластинах, хвост с шипом (описание из оригинала).
+export function makeArachno(spikes = false) {
+  const g = new THREE.Group();
+  const shell = M({ color: 0x5a5a3a, roughness: 0.7 }), plate = M({ color: 0x77714c, roughness: 0.6 }), dark = M({ color: 0x2a281c });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.4, 1.3), shell); body.position.y = 0.55; g.add(body);
+  for (let k = 0; k < 3; k++) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.12, 0.36), plate); p.position.set(0, 0.8, -0.4 + k * 0.4); g.add(p); }
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.32, 0.45), plate); head.position.set(0, 0.6, 0.85); g.add(head);
+  for (const x of [-0.13, 0.13]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 4), M({ color: 0x99ff33, emissive: 0x66cc00, emissiveIntensity: 2 })); e.position.set(x, 0.7, 1.08); g.add(e); }
+  const legs = [];
+  for (let k = 0; k < 4; k++) for (const sgn of [-1, 1]) {
+    const p = new THREE.Group(); p.position.set(sgn * 0.4, 0.55, -0.45 + k * 0.32);
+    const l = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.08, 0.08), dark); l.position.set(sgn * 0.27, -0.12, 0); l.rotation.z = sgn * -0.6; p.add(l);
+    g.add(p); legs.push(p);
+  }
+  const tail = new THREE.Group(); tail.position.set(0, 0.7, -0.65); g.add(tail);
+  const t1 = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.8), shell); t1.position.set(0, 0.25, -0.3); t1.rotation.x = -0.7; tail.add(t1);
+  const sting = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.35, 6), M({ color: 0xd8d0b0, metalness: 0.3 })); sting.position.set(0, 0.6, -0.55); sting.rotation.x = 0.8; tail.add(sting);
+  if (spikes) for (let k = 0; k < 6; k++) { const s = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.25, 5), M({ color: 0xb8b090 })); s.position.set(k % 2 ? 0.25 : -0.25, 0.95, -0.45 + Math.floor(k / 2) * 0.4); g.add(s); }
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  g.userData = { kind: 'arachno', legs, tail };
+  return g;
+}
+
 export function animModel(m, moving, ph) {
   const u = m.userData, s = moving ? Math.sin(ph) : 0, k = moving ? 1 : 0;
   if (u.kind === 'human') { u.lL.rotation.x = s * 0.6; u.lR.rotation.x = -s * 0.6; u.aL.rotation.x = -s * 0.5; u.aR.rotation.x = s * 0.5 * k; }
   else if (u.kind === 'dog') u.legs.forEach((l, i) => { l.rotation.x = (i % 3 === 0 ? s : -s) * 0.7; });
   else if (u.kind === 'rat') u.body.position.y = 0.38 + Math.abs(s) * 0.06;
+  else if (u.kind === 'arachno') { u.legs.forEach((l, i) => { l.rotation.y = (i % 2 ? s : -s) * 0.35; }); u.tail.rotation.x = Math.sin(ph * 0.5) * 0.15; }
 }
 
 // Оружие в правой руке (только внешний вид).
@@ -84,7 +108,9 @@ export function makeMonsterModel(type) {
   const v = monsterVisual(type);
   let mesh;
   if (v.model === 'human') { mesh = makeHuman(v.colors); if (v.weapon) attachWeapon(mesh, v.weapon); }
-  else if (v.model === 'dog') mesh = makeDog();
-  else mesh = makeRat();
+  else if (v.model === 'dog') mesh = makeDog(v.color);
+  else if (v.model === 'arachno') mesh = makeArachno(v.spikes);
+  else mesh = makeRat(v.color);
+  if (v.scale) mesh.scale.setScalar(v.scale);
   return mesh;
 }

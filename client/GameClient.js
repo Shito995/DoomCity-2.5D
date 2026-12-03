@@ -7,7 +7,7 @@ import { PlayerController } from './characters/PlayerController.js';
 import { MonsterView } from './characters/MonsterView.js';
 import { CombatController } from './combat/CombatController.js';
 import { Hud } from './ui/Hud.js';
-import { Modal, button } from './ui/Modal.js';
+import { Modal, button, esc } from './ui/Modal.js';
 import { BuildingUI } from './ui/BuildingUI.js';
 import { CharacterUI } from './ui/CharacterUI.js';
 import { DebugPanel } from './ui/DebugPanel.js';
@@ -66,6 +66,8 @@ export class GameClient {
     };
     $('actionBtn').onclick = () => { if (player.nearDoor) this.buildings.open(player.nearDoor.buildingId); };
     $('bChar').onclick = () => { if (!this.combat.active) this.character.open(); };
+    $('bLoc').onclick = () => { if (!this.combat.active) this.showLocation(); };
+    this.intro = init.data.intro || null;
 
     let pollT = 0;
     render.onUpdate((dt, t) => {
@@ -112,11 +114,27 @@ export class GameClient {
     this.world.update(this.player.position.x, this.player.position.z);
   }
 
+  // Описание текущего места (как loc_info в оригинале)
+  showLocation() {
+    const def = this.world.defAt(this.player.position.x, this.player.position.z);
+    if (!def) return;
+    this.modal.show(`<h2>📍 ${esc(def.name)}</h2><p>${esc(def.description || 'Описания нет.')}</p>` +
+      `<p class="about">Клетка карты: ${def.cx}, ${def.cy}${def.safe ? ' · безопасная зона' : ' · здесь водятся твари'}</p>` + button('close', 'Закрыть'));
+  }
+
   showIntro() {
+    const help = () => this.showHelp();
+    if (this.intro) {
+      this.modal.show(`<h2>☠ ГОРОД БЕЗ НАДЕЖД ☠</h2><h3 style="color:#c9a27a;text-align:center;margin-bottom:6px">${esc(this.intro.title)}</h3>` +
+        `<div class="say" style="max-height:52vh;overflow:auto">${esc(this.intro.text)}</div>` + button('next', '▶ Дальше'), (act) => { if (act === 'next') help(); });
+    } else help();
+  }
+
+  showHelp() {
     this.modal.show(`<h2>☠ ГОРОД БЕЗ НАДЕЖД ☠</h2><p><b>Тест 2.5D-графики.</b> Режим: <b>${this.api.adapterName === 'php' ? 'сервер PHP' : 'локальный (боты)'}</b>.</p>
       <p>👆 <b>Нажми на землю</b> — персонаж пойдёт туда. Нажми на здание или врага — пойдёт к нему. Два пальца — приблизить/отдалить. На ПК: WASD и колесо мыши.</p>
-      <p>🍺 В <b>баре</b> можно подлечиться и взять работу. 🛒 В <b>лавке</b> — оружие, броня, патроны и аптечки.</p>
-      <p>☠ Ворота на севере ведут в <b>Пустошь</b>. Бой пошаговый по клеткам: у тебя есть <b>очки действий (ОД)</b> на ход — трать их на шаги, удары, выстрелы и аптечки, потом жми «Закончить ход».</p>
+      <p>🍺 В <b>Охотничьем пабе</b> можно подлечиться, взять работу и расспросить о Городе и Семьях. 🛒 В <b>«Большом калибре»</b> — оружие, броня, патроны и аптечки. 📍 — описание места.</p>
+      <p>☠ Ворота на севере ведут на <b>Голую землю</b>: Крысятник, бродячие псы и логово арахноящеров. Бой пошаговый по клеткам: у тебя есть <b>очки действий (ОД)</b> на ход — трать их на шаги, удары, выстрелы и аптечки, потом жми «Закончить ход».</p>
       <p>🐞 — режим отладки: журнал запросов и расчётов формул.</p>` + button('close', '▶ Начать'));
   }
 }
