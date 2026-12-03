@@ -51,7 +51,9 @@ export class GameClient {
     const ui = {
       toast,
       setExploreUi: (on) => { hud.setVisible(on); if (!on) $('actionBtn').style.display = 'none'; this.world?.setSignsVisible(on); if (this.monsters) { this.monsters.hidePlates = !on; this.monsters.placePlates(); } },
-      sceneFraction: () => 0.54
+      sceneFraction: () => 0.54,
+      debug: () => this.debugEnabled,
+      obstaclesIn: (x0, x1, z0, z1) => this.world?.obstaclesIn(x0, x1, z0, z1) || []
     };
     this.combat = new CombatController({ api, render, monsters: this.monsters, player, ui });
     this.combat.onEnd = (result, info) => this.onCombatEnd(result, info);

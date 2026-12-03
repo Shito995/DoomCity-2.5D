@@ -96,8 +96,6 @@ export class RenderEngine {
   setViewShift(on) { if (this.viewShift !== on) { this.viewShift = on; this.applyView(); } }
   setOcclusionTarget(obj) { this.occlusionTarget = obj; }
   setOcclusionTargets(list) { this.occlusionTargets = list && list.length ? list : null; }
-  // В бою: все постройки, стоящие на поле боя (x0..x1, z0..z1), всегда полупрозрачные — бойцы не прячутся внутри домов.
-  setOcclusionArea(a) { this.occlusionArea = a || null; }
   // Сцена занимает верхнюю часть экрана (frac), снизу — панель управления; панели не перекрывают бойцов.
   setViewportFraction(frac) { if (this.vpFrac !== frac) { this.vpFrac = frac; this.resize(); } }
   get vpW() { return innerWidth; }
@@ -136,23 +134,26 @@ export class RenderEngine {
     const targets = this.occlusionTargets || (this.occlusionTarget ? [this.occlusionTarget] : []);
     if (!targets.length) return;
     const list = [...this.occluders], hits = new Set();
+    // Прозрачными становятся только постройки, которые закрывают бойца от камеры (луч к ногам и к голове).
     for (const tgt of targets) {
-      const head = tgt.position.clone(); head.y = 1.2;
-      const dir = head.clone().sub(this.camera.position);
-      const dist = dir.length();
-      dir.normalize();
-      this.occRay.set(this.camera.position, dir);
-      this.occRay.far = dist;
-      for (const h of this.occRay.intersectObjects(list, true)) { let o = h.object; while (!o.userData.mats && o.parent) o = o.parent; hits.add(o); }
-    }
-    const a = this.occlusionArea;
-    if (a) for (const o of list) {
-      const bb = o.userData.box || (o.userData.box = new THREE.Box3().setFromObject(o));
-      if (bb.max.x > a.x0 && bb.min.x < a.x1 && bb.max.z > a.z0 && bb.min.z < a.z1) hits.add(o);
+      for (const y of [0.3, 1.2]) {
+        const aim = tgt.position.clone(); aim.y = y;
+        const dir = aim.clone().sub(this.camera.position), dist = dir.length();
+        this.occRay.set(this.camera.position, dir.normalize());
+        this.occRay.far = dist;
+        for (const h of this.occRay.intersectObjects(list, true)) { let o = h.object; while (!o.userData.mats && o.parent) o = o.parent; hits.add(o); }
+      }
     }
     for (const o of list) {
-      const t = hits.has(o) ? 0.28 : 1;
+      const t = hits.has(o) ? 0.3 : 1;
       for (const m of o.userData.mats) m.opacity += (t - m.opacity) * Math.min(1, dt * 8);
+      // контур и основание прозрачной постройки остаются видны — понятно, где стена
+      const fade = 1 - o.userData.mats[0].opacity;
+      if (fade > 0.02 && !o.userData.edges) {
+        const e = new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry), new THREE.LineBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0 }));
+        o.add(e); o.userData.edges = e;
+      }
+      if (o.userData.edges) { o.userData.edges.material.opacity = Math.min(1, fade * 1.4); o.userData.edges.visible = fade > 0.02; }
     }
   }
 

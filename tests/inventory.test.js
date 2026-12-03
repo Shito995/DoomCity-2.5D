@@ -202,3 +202,17 @@ describe('Мир, руины, рыбалка, умения — по правил
     expect(g.chars.bonusSources(g.char).some(s => s.bonusId === 20)).toBe(true);
   });
 });
+
+describe('Путь по плану (для интерфейса, математика боя та же)', () => {
+  it('planRoute: старт и точка после каждого шага; последняя точка = planPos; отмена укорачивает путь', () => {
+    const { engine: g } = makeEngine(4);
+    const ce = g.combatEngine;
+    const { combat: cb } = ce.create({ char: g.char, monsters: [{ id: 'a', type: 4 }], options: { distance: 3 } });
+    ce.move(cb, g.char, { angle: 0 }); ce.move(cb, g.char, { angle: 90 });
+    const s = ce.view(cb, g.char);
+    expect(s.planRoute).toHaveLength(3);
+    expect(s.planRoute.at(-1)).toEqual(s.planPos);
+    ce.cancelLast(cb);
+    expect(ce.view(cb, g.char).planRoute).toHaveLength(2);
+  });
+});

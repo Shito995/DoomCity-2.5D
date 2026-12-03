@@ -20,6 +20,10 @@ export class CombatView {
     // Только подсказка интерфейса: сам шаг и его цена считаются в GameAPI.
     this.cellMat = ringMat(0x6fdc4a, 0.32); this.cellEdge = ringMat(0xb8ff8a, 0.85);
     this.cells = [];
+    // Запланированный путь — жёлтым (только картинка: позиции считает GameAPI, snapshot.planRoute).
+    this.routeMat = ringMat(0xffd23a, 0.9); this.route = [];
+    this.ghost.material.color.set(0xffd23a);
+    this.debug = false; this.dbgObjs = []; this.dbgEl = null;
   }
 
   get S() { return this.snapshot.field.anchor.scale; }
@@ -36,6 +40,7 @@ export class CombatView {
     for (let i = 1; i < f.w; i++) { c.beginPath(); c.moveTo(i * 100, 0); c.lineTo(i * 100, 700); c.stroke(); }
     for (let j = 1; j < f.h; j++) { c.beginPath(); c.moveTo(0, j * 100); c.lineTo(1000, j * 100); c.stroke(); }
     c.strokeStyle = 'rgba(240,200,120,.85)'; c.lineWidth = 6; c.strokeRect(3, 3, 994, 694);
+    this._fieldTex0 = null;
     this.field = new THREE.Mesh(new THREE.PlaneGeometry(f.w * this.S, f.h * this.S), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false }));
     this.field.rotation.x = -Math.PI / 2;
     const c0 = this.center; this.field.position.set(c0.x, 0.05, c0.z);
@@ -100,6 +105,8 @@ export class CombatView {
     const r = Math.max(0.3, (snapshot.weapon?.range || 1) * this.S);
     this.reach.visible = planning; this.reach.scale.set(r, r, 1); this.reach.position.set(pp.x, 0.085, pp.z);
     this._updateCells(snapshot, planning);
+    this._updateRoute(snapshot, planning);
+    if (this.debug) this._dbgField();
   }
 
   tick(dt) {
@@ -111,12 +118,13 @@ export class CombatView {
     if (this.ring.visible) { this.ring.position.set(m.position.x, 0.09, m.position.z); this.ring.rotation.z += dt; }
     const pm = this.units.get('player');
     if (pm && this.me.visible) this.me.position.set(pm.position.x, 0.07, pm.position.z);
+    this._dbgTick();
   }
 
   hide() {
     this.snapshot = null;
     if (this.field) { this.render.scene.remove(this.field); this.field = null; }
-    for (const m of [this.ring, this.ghost, this.reach, this.me, ...this.cells]) m.visible = false;
+    for (const m of [this.ring, this.ghost, this.reach, this.me, ...this.cells, ...this.route]) m.visible = false;
   }
 
   _cell(i) {
@@ -137,6 +145,59 @@ export class CombatView {
     if (snapshot.units.some(u => !u.dead && u.kind === 'monster' && Math.hypot(u.x - cx, u.y - cy) < 0.5)) return null;
     const k = Math.max(1, Math.round(d)), n = Math.floor(snapshot.ap / Math.max(1, snapshot.moveCost || 1));
     return k <= n ? { k, angle: Math.atan2(cy - p.y, cx - p.x) * 180 / Math.PI } : null;
+  }
+
+  _updateRoute(snapshot, planning) {
+    const pts = (planning && snapshot.planRoute) || [];
+    let n = 0;
+    for (let i = 1; i < pts.length; i++) {
+      const a = this.world(pts[i - 1].x, pts[i - 1].y), b = this.world(pts[i].x, pts[i].y), len = Math.hypot(b.x - a.x, b.z - a.z);
+      if (len < 0.01) continue;
+      if (!this.route[n]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.14), this.routeMat); this.render.scene.add(m); this.route[n] = m; }
+      const m = this.route[n++];
+      m.position.set((a.x + b.x) / 2, 0.1, (a.z + b.z) / 2); m.scale.set(len, 1, 1);
+      m.rotation.set(-Math.PI / 2, 0, -Math.atan2(b.z - a.z, b.x - a.x)); m.visible = true;
+    }
+    for (let k = n; k < this.route.length; k++) this.route[k].visible = false;
+  }
+
+  // ---------- отладка: боевые координаты и препятствия карты ----------
+  setDebug(on, obstaclesIn) {
+    this.debug = !!on;
+    for (const o of this.dbgObjs) this.render.scene.remove(o);
+    this.dbgObjs = [];
+    if (this.dbgEl) { this.dbgEl.remove(); this.dbgEl = null; }
+    if (!this.debug || !this.snapshot) { if (this.field && this._fieldTex0) { this.field.material.map = this._fieldTex0; } return; }
+    const f = this.snapshot.field, a = this.world(0, 0), b = this.world(f.w, f.h);
+    const obs = obstaclesIn?.(Math.min(a.x, b.x), Math.max(a.x, b.x), Math.min(a.z, b.z), Math.max(a.z, b.z)) || [];
+    const red = new THREE.LineBasicMaterial({ color: 0xff3030 });
+    for (const o of obs) {
+      const g = new THREE.BufferGeometry().setFromPoints([[o.minX, o.minZ], [o.maxX, o.minZ], [o.maxX, o.maxZ], [o.minX, o.maxZ], [o.minX, o.minZ]].map(([x, z]) => new THREE.Vector3(x, 0.15, z)));
+      const l = new THREE.Line(g, red); this.render.scene.add(l); this.dbgObjs.push(l);
+    }
+    this.dbgEl = document.createElement('div'); this.dbgEl.className = 'cdbg'; document.body.appendChild(this.dbgEl);
+    this._dbgObs = obs.length;
+    this._dbgField();
+  }
+
+  _dbgField() {
+    if (!this.field) return;
+    const f = this.snapshot.field;
+    if (!this._fieldTex0) this._fieldTex0 = this.field.material.map;
+    const cv = document.createElement('canvas'); cv.width = 1000; cv.height = 700; const c = cv.getContext('2d');
+    c.drawImage(this._fieldTex0.image, 0, 0);
+    c.fillStyle = 'rgba(255,255,255,.75)'; c.font = '22px monospace';
+    for (let i = 0; i < f.w; i++) for (let j = 0; j < f.h; j++) c.fillText(`${i},${j}`, i * 100 + 6, j * 100 + 24);
+    this.field.material.map = new THREE.CanvasTexture(cv); this.field.material.needsUpdate = true;
+  }
+
+  _dbgTick() {
+    if (!this.debug || !this.dbgEl || !this.snapshot) return;
+    const s = this.snapshot;
+    const rows = s.units.filter(u => !u.dead).map(u => `${u.id === 'player' ? '🧍' : '🐀'} ${u.name}: x ${u.x.toFixed(2)} y ${u.y.toFixed(2)}${u.distance != null ? ' · дист ' + u.distance.toFixed(2) : ''}`);
+    this.dbgEl.textContent = [`Поле ${s.field.w}×${s.field.h} · масштаб ${this.S} · якорь ${s.field.anchor.x.toFixed(1)}, ${s.field.anchor.z.toFixed(1)}`,
+      `План: x ${s.planPos.x.toFixed(2)} y ${s.planPos.y.toFixed(2)} · шагов ${Math.max(0, (s.planRoute?.length || 1) - 1)}`,
+      `Препятствий карты под полем: ${this._dbgObs} (красные; в бою оригинала не действуют)`, ...rows].join('\n');
   }
 
   _updateCells(snapshot, planning) {

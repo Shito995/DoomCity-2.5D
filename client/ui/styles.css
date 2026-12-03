@@ -229,3 +229,8 @@ body.fighting #minimap, body.fighting #topbtns, body.fighting #hud, body.fightin
 .perk.got{border-color:#5a8a3a}.perk.can{border-color:#c9a040}
 .perk summary{cursor:pointer}
 .req.ok{color:#7fdc6c;font-size:12.5px}.req.bad{color:#f07a5a;font-size:12.5px}
+
+/* 0.10.3: отладка боя */
+.bdbg{padding:2px 8px;font-size:14px;border-radius:8px;border:1px solid #6b4a2a;background:#2a1c12;color:#fff}
+.cdbg{position:fixed;left:4px;top:4px;z-index:30;max-width:96vw;white-space:pre-wrap;font:11px/1.35 monospace;color:#e8ffe0;background:rgba(0,0,0,.62);padding:4px 6px;border-radius:6px;pointer-events:none}
+body.fighting #debug{display:none!important}

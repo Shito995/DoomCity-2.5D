@@ -16,6 +16,7 @@ export class ChunkManager {
   }
 
   isBlocked(x, z, r) { return this.collision.isBlocked(x, z, r); }
+  obstaclesIn(x0, x1, z0, z1) { return this.collision.obstaclesIn(x0, x1, z0, z1); }
   // Названия построек (вывески) — прячутся в бою
   setSignsVisible(on) { this.signsOn = on; for (const c of this.loaded.values()) c.group.traverse(o => { if (o.userData.sign) o.visible = on; }); }
   defAt(x, z) { const c = worldToChunk(x, z); return this.defs.get(chunkKey(c.cx, c.cy)) || null; }

@@ -160,10 +160,10 @@ export class CombatEngine {
   // Состояние «после плана»: позиция (по движениям), ОД, патроны, руки — так игрок видит, что успеет.
   planState(cb, char) {
     const p = this.player(cb);
-    const s = { x: p.x, y: p.y, used: 0, clip: char.clip, clipAmmo: char.clipAmmo, ammo: this.inv.ammoCount(char), drinks: this.inv.drinkCount(char), main: char.weapon, left: char.left };
+    const s = { x: p.x, y: p.y, used: 0, clip: char.clip, clipAmmo: char.clipAmmo, ammo: this.inv.ammoCount(char), drinks: this.inv.drinkCount(char), main: char.weapon, left: char.left, route: [{ x: p.x, y: p.y }] };
     for (const a of cb.plan) {
       s.used += a.ap;
-      if (a.type === 'move') { const n = this._moveTarget(cb, s, a, 1); s.x = n.x; s.y = n.y; }
+      if (a.type === 'move') { const n = this._moveTarget(cb, s, a, 1); s.x = n.x; s.y = n.y; s.route.push({ x: n.x, y: n.y }); }
       else if (a.type === 'attack' && a.hand === 'main') s.clip -= a.ammo || 0;
       else if (a.type === 'attack' && a.healing) s.drinks--;
       else if (a.type === 'reload') { const w = CATALOG[s.main] || CATALOG[FIST_ID]; const k = Math.min(this.inv.clipMax(w) - s.clip, s.ammo); s.clip += k; s.ammo -= k; }
@@ -802,6 +802,7 @@ export class CombatEngine {
       moveCost: this.F.quiet('actionCost', R.moveAp, bonus.b_move_od || 0),
       plan: cb.plan.map(a => ({ type: a.type, label: a.label, ap: a.ap })),
       planPos: { x: r3(s.x), y: r3(s.y) },
+      planRoute: s.route.map(q => ({ x: r3(q.x), y: r3(q.y) })),   // для интерфейса: путь по плану
       units: cb.units.map(u => ({
         id: u.id, kind: u.kind, type: u.type || null, name: u.name, group: u.group, lvl: u.level, color: u.color || null,
         desc: u.kind === 'monster' ? MONSTERS[u.type].desc : null, weaponName: u.kind === 'monster' ? CATALOG[u.weaponId]?.name || null : null,

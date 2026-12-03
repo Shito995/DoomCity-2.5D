@@ -51,6 +51,13 @@ export class WorldCollision {
     const c = worldToChunk(x, z);
     return !!this.getDef(c.cx, c.cy);
   }
+  // Все препятствия, пересекающие прямоугольник (для отладки боя).
+  obstaclesIn(minX, maxX, minZ, maxZ) {
+    const out = [], a = worldToChunk(minX, minZ), b = worldToChunk(maxX, maxZ);
+    for (let cx = Math.min(a.cx, b.cx); cx <= Math.max(a.cx, b.cx); cx++) for (let cy = Math.min(a.cy, b.cy); cy <= Math.max(a.cy, b.cy); cy++)
+      for (const o of this._obstacles(cx, cy) || []) if (o.maxX > minX && o.minX < maxX && o.maxZ > minZ && o.minZ < maxZ) out.push(o);
+    return out;
+  }
   isBlocked(x, z, r = 0) {
     for (const [dx, dz] of [[0, 0], [-r, -r], [r, -r], [-r, r], [r, r]]) {
       if (!this.exists(x + dx, z + dz)) return true;

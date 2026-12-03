@@ -83,8 +83,9 @@ export class CombatController {
     this.render.setFocus(this.view.frame().center, true);
     this.render.setZoomOverride(() => this.view.zoomToFit());
     this.render.setOcclusionTargets([...meshes.values()]);
-    { const f = s.field, a = this.view.world(0, 0), b = this.view.world(f.w, f.h);
-      this.render.setOcclusionArea({ x0: Math.min(a.x, b.x) - 0.5, x1: Math.max(a.x, b.x) + 0.5, z0: Math.min(a.z, b.z) - 0.5, z1: Math.max(a.z, b.z) + 0.5 }); }
+    // Отладка (?debug=1): кнопка 🧭 — координаты боя, клетки поля, препятствия карты под полем.
+    const dbg = document.getElementById('bDbg');
+    if (dbg) { dbg.hidden = !this.ui.debug?.(); dbg.onclick = () => this.view.setDebug(!this.view.debug, this.ui.obstaclesIn); }
     this.panel.show();
     for (const ev of res.events) this.panel.event(ev, this.nameOf);
     this.timer = s.secondsLeft;
@@ -203,7 +204,7 @@ export class CombatController {
     this.render.setZoomOverride(null);
     this.render.setViewShift(false);
     this.render.setOcclusionTargets(null);
-    this.render.setOcclusionArea(null);
+    this.view.setDebug(false);
     this.render.setViewportFraction(1);
     const loc = res.data.location;
     this.player.mesh.rotation.z = 0;
