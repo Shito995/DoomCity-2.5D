@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { monsterVisual } from './visuals.js';
+import { monsterVisual, ITEM_VISUALS } from './visuals.js';
 
 // Процедурные low-poly модели. Позже их можно заменить GLB-моделями из assets/models/.
 const M = (o) => new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.9, metalness: 0 }, o));
@@ -94,10 +94,11 @@ export function attachWeapon(model, weaponId) {
   if (!arm) return;
   if (model.userData.wpn) { arm.remove(model.userData.wpn); model.userData.wpn = null; }
   model.userData.wpnId = weaponId;
-  if (!weaponId || weaponId === 'fist') return;
+  const kind = typeof weaponId === 'string' ? weaponId : ITEM_VISUALS[weaponId]?.mesh;
+  if (!kind) return;
   let m;
-  if (weaponId === 'pipe') { m = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.1, 6), M({ color: 0x6a5a4a, metalness: 0.5 })); m.rotation.x = Math.PI / 2; m.position.set(0, -0.72, 0.35); }
-  else if (weaponId === 'machete') { m = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.9, 0.14), M({ color: 0xc0c0c0, metalness: 0.8, roughness: 0.3 })); m.rotation.x = Math.PI / 2; m.position.set(0, -0.72, 0.4); }
+  if (kind === 'club') { m = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.1, 6), M({ color: 0x6a5a4a, metalness: 0.5 })); m.rotation.x = Math.PI / 2; m.position.set(0, -0.72, 0.35); }
+  else if (kind === 'machete') { m = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.9, 0.14), M({ color: 0xc0c0c0, metalness: 0.8, roughness: 0.3 })); m.rotation.x = Math.PI / 2; m.position.set(0, -0.72, 0.4); }
   else { m = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.15, 1), M({ color: 0x2a2a2a, metalness: 0.6 })); m.position.set(0, -0.72, 0.35); }
   m.castShadow = true;
   arm.add(m);

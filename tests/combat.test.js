@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { makeEngine, makeCombat } from './helpers.js';
 import { BALANCE } from '../data/balance.js';
 
-const rat = (id, x, z, hp = 22) => ({ id, type: 'rat', hp, x, z });
+const rat = (id, x, z, hp = 18) => ({ id, type: 600141, hp, x, z }); // 600141 — Крыса
 
 describe('CombatEngine: раунд = планирование ОД + выполнение (как в оригинале)', () => {
   it('бой начинается в раунде 1, план пуст, ОД полные, цель выбрана', () => {
@@ -53,7 +53,7 @@ describe('CombatEngine: раунд = планирование ОД + выпол�
 
   it('обрез: план учитывает патроны в магазине и перезарядку', () => {
     const { engine } = makeEngine();
-    engine.char.weapon = 'shotgun'; engine.char.clip = 2; engine.char.ammo = 3;
+    engine.char.weapon = 2000041; engine.char.clip = 2; engine.char.ammo = 3;
     const { cb, ce, char } = makeCombat(engine, [rat('a', 0, -3)]);
     ce.attack(cb, char, { attackIndex: 1 });               // дуплет: 2 патрона
     expect(() => ce.attack(cb, char, { attackIndex: 0 })).toThrow('Нет патронов');

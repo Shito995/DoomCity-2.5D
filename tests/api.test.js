@@ -77,7 +77,7 @@ describe('GameAPI + LocalGameAdapter', () => {
   it('прогресс сохраняется в хранилище и загружается обратно', async () => {
     const storage = memoryStorage();
     const a = local({ storage });
-    await a.buildingAction('shop', 'buy', 'medkit');
+    await a.buildingAction(1000437, 'buy', 2000300);
     const b = local({ storage });
     const r = await b.getPlayer();
     expect(r.player.money).toBe(8);

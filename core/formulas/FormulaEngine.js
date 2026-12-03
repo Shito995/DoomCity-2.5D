@@ -90,8 +90,8 @@ export class FormulaEngine {
   }
 
   // ---------- лечение ----------
-  medkitHeal({ hp, maxHp }) {
-    return this._t('medkitHeal', { hp, maxHp, heal: this.b.medkit.heal }, Math.max(0, Math.min(this.b.medkit.heal, maxHp - hp)));
+  medkitHeal({ hp, maxHp, heal = this.b.medkit.heal }) {
+    return this._t('medkitHeal', { hp, maxHp, heal }, Math.max(0, Math.min(heal, maxHp - hp)));
   }
   serviceHeal({ hp, maxHp, amount, full }) {
     const v = full ? maxHp - hp : Math.min(amount, maxHp - hp);

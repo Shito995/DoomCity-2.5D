@@ -1,5 +1,8 @@
 import { BALANCE } from '../../data/balance.js';
 import { MONSTERS } from '../../data/monsters.js';
+import { CATALOG } from '../../data/registry.js';
+
+const MEDKIT_ID = 2000300; // «Стимулятор» — аптечка
 import { GameError } from '../errors.js';
 
 // CombatEngine — пошаговый бой по правилам оригинала «Города без надежд»
@@ -313,7 +316,7 @@ export class CombatEngine {
       }
       case 'medkit': {
         if (char.medkits <= 0) return this._fail(events, 'player', a.label, 'Нет аптечек');
-        const h = this.F.medkitHeal({ hp: char.hp, maxHp: char.maxHp });
+        const h = this.F.medkitHeal({ hp: char.hp, maxHp: char.maxHp, heal: CATALOG[MEDKIT_ID].heal });
         char.medkits--; char.hp += h; cb.stats.healed += h;
         events.push({ type: 'heal', unitId: 'player', amount: h, ap: a.ap });
         return;
@@ -398,8 +401,8 @@ export class CombatEngine {
     cb.loot.xp += d.xp;
     cb.loot.money += money;
     const items = [];
-    if (this.F.rollDrop('medkit', this.b.loot.medkitDropChance)) { char.medkits++; items.push({ id: 'medkit', amount: 1 }); }
-    if (d.ammoDrop && this.F.rollDrop('ammo', d.ammoDrop.chance)) { const n = this.F.lootAmmo(d.ammoDrop.amount); char.ammo += n; items.push({ id: 'ammo', amount: n }); }
+    if (this.F.rollDrop(MEDKIT_ID, this.b.loot.medkitDropChance)) { char.medkits++; items.push({ id: MEDKIT_ID, name: CATALOG[MEDKIT_ID].name, amount: 1 }); }
+    if (d.ammoDrop && this.F.rollDrop(d.ammoDrop.itemId, d.ammoDrop.chance)) { const n = this.F.lootAmmo(d.ammoDrop.amount); char.ammo += n; items.push({ id: d.ammoDrop.itemId, name: CATALOG[d.ammoDrop.itemId]?.name, amount: n }); }
     cb.loot.items.push(...items);
     this.quests.onKill(char, u.type, d.family);
     events.push({ type: 'death', unitId: u.id, reward: { xp: d.xp, money, items } });
@@ -465,7 +468,7 @@ export class CombatEngine {
         endTurn: { enabled: planning },
         flee: { enabled: planning && cb.plan.length === 0, reason: cb.plan.length ? 'Только пока не потрачены ОД' : null }
       },
-      weapon: { id: W.id, name: W.name, icon: W.icon, range: W.range, clip: s.clip, clipMax: W.clip || 0, ammo: s.ammo },
+      weapon: { id: W.id, name: W.name, range: W.range, clip: s.clip, clipMax: W.clip || 0, ammo: s.ammo },
       stats: { ...cb.stats },
       loot: cb.result ? structuredClone(cb.loot) : null
     };

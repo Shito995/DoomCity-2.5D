@@ -1,4 +1,5 @@
 import { makeMonsterModel, animModel } from './models.js';
+import { monsterVisual } from './visuals.js';
 import { CLIENT_CONFIG } from '../config.js';
 import { chunkOrigin, CHUNK_W, CHUNK_D } from '../../core/world/ChunkCoords.js';
 
@@ -25,7 +26,7 @@ export class MonsterView {
         mesh.position.set(m.x, 0, m.z);
         mesh.rotation.y = Math.random() * 6;
         this.render.scene.add(mesh);
-        it = { id: m.id, type: m.type, name: m.name, cx, cy, mesh, home: { x: m.x, z: m.z }, speed: m.speed || 2.5, wander: null, wanderT: 0, ph: 0, stun: 0, inCombat: false };
+        it = { id: m.id, type: m.type, name: m.name, cx, cy, mesh, home: { x: m.x, z: m.z }, speed: monsterVisual(m.type).speed, wander: null, wanderT: 0, ph: 0, stun: 0, inCombat: false };
         this.items.set(m.id, it);
       } else if (!it.inCombat) it.home = { x: m.x, z: m.z };
     }

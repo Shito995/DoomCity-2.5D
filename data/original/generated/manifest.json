@@ -1,0 +1,34 @@
+{
+  "generatedAt": "2026-12-03T10:11:34.687Z",
+  "tool": "tools/import/import-texts.mjs",
+  "files": [
+    {
+      "source": "GamePHP/game_other/trans/TheLastCity_text2translate.csv",
+      "out": "texts.ru.json",
+      "lang": "ru",
+      "entries": 4112,
+      "note": "Все тексты игры по-русски (мобы, Семьи, предметы, справка)"
+    },
+    {
+      "source": "GamePHP/game_other/trans/Перевод города английского. Карта1_eng1.csv",
+      "out": "map.en.json",
+      "lang": "en",
+      "entries": 160,
+      "note": "Клетки карты города (английский перевод)"
+    },
+    {
+      "source": "GamePHP/game_other/trans/eng.csv",
+      "out": "items.en.json",
+      "lang": "en",
+      "entries": 651,
+      "note": "Предметы (английский перевод)"
+    },
+    {
+      "source": "GamePHP/game_other/trans/pol_22_06_10.csv",
+      "out": "texts.pl.json",
+      "lang": "pl",
+      "entries": 1813,
+      "note": "Польский перевод"
+    }
+  ]
+}

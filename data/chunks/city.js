@@ -1,12 +1,14 @@
-// Чанк (0, 0) — Город. Все координаты ЛОКАЛЬНЫЕ (от центра чанка), см. core/world/ChunkCoords.js.
+// Чанк (0, 0). Все координаты ЛОКАЛЬНЫЕ (от центра чанка), см. core/world/ChunkCoords.js.
+// locationId — info_id клетки карты оригинала («Cross Street» 3001017). Планировка улицы — тестовая.
+import { LOCATIONS } from '../registry.js';
 const H = Math.PI / 2;
 
 export const CITY = {
   cx: 0, cy: 0,
-  name: 'Кросс-стрит',
+  locationId: 3001017,
+  name: LOCATIONS[3001017].name,
   biome: 'city',
-  // «Cross Street» (Карта1 #3001017), перевод с английской версии
-  description: 'Небольшая улица старых домов — большинство из них пережило ужасы Катаклизма. Кросс-стрит — одна из старейших в Городе: новых зданий здесь не строили лет семьдесят. Дома не выше двух-трёх этажей, но построены на совесть — наверное, поэтому и устояли.',
+  description: LOCATIONS[3001017].long,
   safe: true,                 // твари сюда не заходят и не нападают
   spawnPoint: { x: 0, z: -1 },
   respawnPoint: { x: -9, z: -7.6 }, // у дверей паба: сюда приносят после поражения
@@ -22,8 +24,8 @@ export const CITY = {
   ],
   dashes: { rows: [-4, 14], skipX: [-22, 0, 22], x0: -38, x1: 38 },
   buildings: [
-    { id: 'bar', buildingId: 'bar', name: 'Охотничий паб', x: -9, z: -13, w: 9, d: 7, h: 5, tex: 'tex_brick', door: { x: -9, z: -8.6 } },
-    { id: 'shop', buildingId: 'shop', name: 'Магазин «Большой калибр»', x: 9, z: -13, w: 8, d: 7, h: 4, tex: 'tex_rust', door: { x: 9, z: -8.6 } },
+    { buildingId: 1000452, name: LOCATIONS[1000452].name, x: -9, z: -13, w: 9, d: 7, h: 5, tex: 'tex_brick', door: { x: -9, z: -8.6 } },
+    { buildingId: 1000437, name: LOCATIONS[1000437].name, x: 9, z: -13, w: 8, d: 7, h: 4, tex: 'tex_rust', door: { x: 9, z: -8.6 } },
     { x: -30, z: -16, w: 8, d: 10, h: 9, tex: 'tex_concrete' },
     { x: -30, z: 5, w: 8, d: 9, h: 12, tex: 'tex_concrete' },
     { x: -30, z: 21, w: 8, d: 6, h: 6, tex: 'tex_brick' },
@@ -62,6 +64,6 @@ export const CITY = {
     { type: 'lamp', x: 18, z: 10 }, { type: 'lamp', x: -18, z: 18 }
   ],
   decor: [{ type: 'gateBar', x: 0, y: 4.4, z: -28.3, w: 9.5 }],
-  signs: [{ text: '☠ ГОЛАЯ ЗЕМЛЯ ☠', x: 0, y: 5.4, z: -28.3, w: 5.6 }],
+  signs: [{ text: '☠ ' + LOCATIONS[3000908].name.toUpperCase() + ' ☠', x: 0, y: 5.4, z: -28.3, w: 5.6 }],
   spawns: null
 };

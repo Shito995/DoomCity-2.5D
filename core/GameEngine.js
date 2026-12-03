@@ -52,6 +52,10 @@ export class GameEngine {
   load(data) {
     if (!data || data.version !== SAVE_VERSION || !data.char) return false;
     const fresh = createCharacter(this.b, this._startLocation());
+    // миграция сохранений 0.3–0.5: старые выдуманные ID предметов → оригинальные ID
+    const OLD = { pipe: 2000139, machete: 2000031, shotgun: 2000041, jacket: 2000185, vest: 2000172, fist: null };
+    if (data.char.weapon in OLD) data.char.weapon = OLD[data.char.weapon];
+    if (data.char.armor in OLD) data.char.armor = OLD[data.char.armor];
     this.char = Object.assign(fresh, data.char, { stats: { ...fresh.stats, ...(data.char.stats || {}) } });
     return true;
   }
@@ -100,7 +104,7 @@ export class GameEngine {
   monstersIn(cx, cy) {
     return [...this.monsters.values()]
       .filter(m => m.cx === cx && m.cy === cy && !m.dead)
-      .map(m => ({ id: m.id, type: m.type, name: MONSTERS[m.type].name, x: m.x, z: m.z, hp: m.hp, maxHp: MONSTERS[m.type].hp, speed: MONSTERS[m.type].speed, inCombat: this._inCombat(m.id) }));
+      .map(m => ({ id: m.id, type: m.type, name: MONSTERS[m.type].name, x: m.x, z: m.z, hp: m.hp, maxHp: MONSTERS[m.type].hp, inCombat: this._inCombat(m.id) }));
   }
 
   // ---------- публичные методы (вызываются через адаптер) ----------

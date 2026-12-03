@@ -52,8 +52,8 @@ export class CharacterSystem {
       maxAp: this.F.maxAP(c.lvl, true),
       money: c.money, medkits: c.medkits, ammo: c.ammo, clip: c.clip,
       kills: c.kills,
-      weapon: { id: w.id, name: w.name, icon: w.icon, range: w.range, clipMax: w.clip || 0 },
-      armor: a ? { id: a.id, name: a.name, icon: a.icon, def: a.def } : null,
+      weapon: { id: w.id, name: w.name, range: w.range, clipMax: w.clip || 0 },
+      armor: a ? { id: a.id, name: a.name, def: a.def } : null,
       quest: this.quests.summary(c),
       location: { ...c.location }
     };
@@ -72,8 +72,8 @@ export class CharacterSystem {
         ['Навык оружия', s.stats.skill],
         ['Маскировка', s.stats.mask],
         ['Очки действий (ОД)', s.maxAp],
-        ['Оружие', `${s.weapon.icon} ${s.weapon.name} (дальн. ${s.weapon.range})`],
-        ['Броня', s.armor ? `${s.armor.icon} ${s.armor.name} (+${s.armor.def})` : '—'],
+        ['Оружие', `${s.weapon.name} (дальн. ${s.weapon.range})`],
+        ['Броня', s.armor ? `${s.armor.name} (+${s.armor.def})` : '—'],
         ['Деньги', s.money + ' 💰'],
         ['Аптечки', s.medkits + ' 💊'],
         ['Патроны', s.ammo],

@@ -1,5 +1,5 @@
 import { portraitHtml } from '../engine/textures.js';
-import { monsterVisual } from '../characters/visuals.js';
+import { monsterVisual, itemIcon } from '../characters/visuals.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -56,7 +56,7 @@ export class CombatUI {
     const tgt = s.units.find(u => u.id === s.targetId && !u.dead);
     $('bDesc').textContent = tgt ? `${tgt.desc} Оружие: ${tgt.weaponName}.` : '';
     const w = s.weapon;
-    $('bWpn').innerHTML = `${w.icon} <b>${w.name}</b> · дальность ${w.range}` + (w.clipMax ? ` · заряжено ${w.clip}/${w.clipMax} · патроны ${w.ammo}` : '');
+    $('bWpn').innerHTML = `${itemIcon(w.id)} <b>${w.name}</b> · дальность ${w.range}` + (w.clipMax ? ` · заряжено ${w.clip}/${w.clipMax} · патроны ${w.ammo}` : '');
     $('bPlan').innerHTML = `Затрачено ОД: <b>${s.apUsed}</b> / <b>${s.maxAp}</b>` +
       (s.plan.length ? '<br>' + s.plan.map(a => `<span class="pi">${a.label} (${a.ap})</span>`).join('') : ' — действий пока нет');
     $('bAtks').innerHTML = s.actions.map(a => {

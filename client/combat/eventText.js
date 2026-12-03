@@ -14,7 +14,7 @@ export function eventText(ev, nameOf) {
       return `🩸 ${who}: ${ev.attack} — ${ev.damage} урона`;
     }
     case 'death': {
-      const items = (ev.reward.items || []).map(i => i.id === 'medkit' ? ' +💊' : i.id === 'ammo' ? ` +${i.amount} патр.` : '').join('');
+      const items = (ev.reward.items || []).map(i => ` +${i.name}${i.amount > 1 ? ' ×' + i.amount : ''}`).join('');
       return `☠ ${nameOf(ev.unitId)} повержен! +${ev.reward.xp} ⭐ +${ev.reward.money} 💰${items}`;
     }
     case 'levelUp': return `⬆ Новый уровень ${ev.lvl}!`;

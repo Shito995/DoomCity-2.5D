@@ -4,54 +4,54 @@ import { makeEngine } from './helpers.js';
 describe('Экономика, инвентарь, здания, задания', () => {
   it('покупка аптечки списывает деньги и добавляет предмет', () => {
     const { engine: g } = makeEngine();
-    const r = g.buildingAction({ id: 'shop', action: 'buy', arg: 'medkit' });
+    const r = g.buildingAction({ id: 1000437, action: 'buy', arg: 2000300 });
     expect(g.char.money).toBe(8);
     expect(g.char.medkits).toBe(2);
-    expect(r.events[0]).toMatchObject({ type: 'purchase', itemId: 'medkit', price: 12 });
+    expect(r.events[0]).toMatchObject({ type: 'purchase', itemId: 2000300, price: 12 });
   });
 
   it('нельзя купить без денег и нельзя купить то, что уже есть', () => {
     const { engine: g } = makeEngine();
-    expect(() => g.buildingAction({ id: 'shop', action: 'buy', arg: 'shotgun' })).toThrow('Не хватает денег');
+    expect(() => g.buildingAction({ id: 1000437, action: 'buy', arg: 2000041 })).toThrow('Не хватает денег');
     g.char.money = 500;
-    g.buildingAction({ id: 'shop', action: 'buy', arg: 'pipe' });
-    expect(() => g.buildingAction({ id: 'shop', action: 'buy', arg: 'pipe' })).toThrow('Уже есть');
+    g.buildingAction({ id: 1000437, action: 'buy', arg: 2000139 });
+    expect(() => g.buildingAction({ id: 1000437, action: 'buy', arg: 2000139 })).toThrow('Уже есть');
   });
 
   it('обрез приходит заряженным, патроны идут в запас', () => {
     const { engine: g } = makeEngine();
     g.char.money = 500;
-    g.buildingAction({ id: 'shop', action: 'buy', arg: 'shotgun' });
-    g.buildingAction({ id: 'shop', action: 'buy', arg: 'ammo10' });
-    expect(g.char.weapon).toBe('shotgun');
+    g.buildingAction({ id: 1000437, action: 'buy', arg: 2000041 });
+    g.buildingAction({ id: 1000437, action: 'buy', arg: 2000086 });
+    expect(g.char.weapon).toBe(2000041);
     expect(g.char.clip).toBe(2);
     expect(g.char.ammo).toBe(10);
   });
 
   it('вид лавки: кнопки недоступны, если не хватает денег', () => {
     const { engine: g } = makeEngine();
-    const v = g.enterBuilding({ id: 'shop' }).view;
+    const v = g.enterBuilding({ id: 1000437 }).view;
     const byArg = Object.fromEntries(v.actions.map(a => [a.arg, a.enabled]));
-    expect(byArg.medkit).toBe(true);
-    expect(byArg.shotgun).toBe(false);
+    expect(byArg[2000300]).toBe(true);
+    expect(byArg[2000041]).toBe(false);
   });
 
   it('бар лечит за деньги и не даёт лечиться при полном здоровье', () => {
     const { engine: g } = makeEngine();
-    expect(() => g.buildingAction({ id: 'bar', action: 'drink' })).toThrow('полное');
+    expect(() => g.buildingAction({ id: 1000452, action: 'drink' })).toThrow('полное');
     g.char.hp = 20;
-    g.buildingAction({ id: 'bar', action: 'drink' });
+    g.buildingAction({ id: 1000452, action: 'drink' });
     expect(g.char.hp).toBe(35);
     expect(g.char.money).toBe(15);
-    g.buildingAction({ id: 'bar', action: 'room' });
+    g.buildingAction({ id: 1000452, action: 'room' });
     expect(g.char.hp).toBe(50);
   });
 
   it('задание: взять → убить → сдать → награда и следующее задание', () => {
     const { engine: g } = makeEngine();
-    g.buildingAction({ id: 'bar', action: 'quest_take' });
-    for (let k = 0; k < 3; k++) g.quests.onKill(g.char, 'rat');
-    const r = g.buildingAction({ id: 'bar', action: 'quest_done' });
+    g.buildingAction({ id: 1000452, action: 'quest_take' });
+    for (let k = 0; k < 3; k++) g.quests.onKill(g.char, 600141, 600140);
+    const r = g.buildingAction({ id: 1000452, action: 'quest_done' });
     expect(g.char.money).toBe(60);
     expect(g.char.xp).toBe(30);
     expect(g.char.quest.idx).toBe(1);
@@ -70,8 +70,8 @@ describe('Экономика, инвентарь, здания, задания',
 describe('Контент оригинала', () => {
   it('мобы с именами и уровнями из текстов оригинала', async () => {
     const { MONSTERS } = await import('../data/monsters.js');
-    expect(MONSTERS.rat).toMatchObject({ name: 'Крыса', lvl: 2, family: 'rat' });
-    expect(MONSTERS.arachno_spiked).toMatchObject({ name: 'Шипастый арахноящер', lvl: 5, family: 'arachno' });
+    expect(MONSTERS[600141]).toMatchObject({ id: 600141, name: 'Крыса', lvl: 2, family: 600140 });
+    expect(MONSTERS[600148]).toMatchObject({ id: 600148, name: 'Шипастый арахноящер', lvl: 5, family: 600146 });
     for (const m of Object.values(MONSTERS)) expect(m.desc.length).toBeGreaterThan(20);
   });
 
@@ -83,19 +83,19 @@ describe('Контент оригинала', () => {
 
   it('в пабе можно послушать предысторию и расспросить о Семьях', () => {
     const { engine: g } = makeEngine();
-    const h = g.buildingAction({ id: 'bar', action: 'lore_history' });
+    const h = g.buildingAction({ id: 1000452, action: 'lore_history' });
     expect(h.view.text).toContain('Катаклизм');
-    const f = g.buildingAction({ id: 'bar', action: 'lore_families' });
+    const f = g.buildingAction({ id: 1000452, action: 'lore_families' });
     expect(f.view.actions).toHaveLength(5);
-    const t = g.buildingAction({ id: 'bar', action: 'lore_family', arg: 'mambato' });
+    const t = g.buildingAction({ id: 1000452, action: 'lore_family', arg: 3 });
     expect(t.view.text).toContain('Мамбато');
   });
 
   it('задание засчитывает убийства по виду твари (крыса и мутокрыса — обе «крысы»)', () => {
     const { engine: g } = makeEngine();
-    g.buildingAction({ id: 'bar', action: 'quest_take' });
-    g.quests.onKill(g.char, 'mutorat', 'rat');
-    g.quests.onKill(g.char, 'dog', 'dog');
+    g.buildingAction({ id: 1000452, action: 'quest_take' });
+    g.quests.onKill(g.char, 600142, 600140); // Мутокрыса — группа «Крысы»
+    g.quests.onKill(g.char, 600144, 600143); // Пес — не крыса
     expect(g.char.quest.prog).toBe(1);
   });
 });

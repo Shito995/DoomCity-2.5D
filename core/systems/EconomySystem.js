@@ -18,6 +18,7 @@ export class EconomySystem {
     const shop = SHOPS[shopId];
     if (!shop) throw new GameError('NO_SHOP', 'Магазин не найден');
     return shop.stock.map(itemId => {
+      itemId = Number(itemId);
       const item = ITEMS[itemId];
       const info = this.inv.itemInfo(item);
       const owned = this.inv.owns(c, item);
@@ -26,6 +27,7 @@ export class EconomySystem {
   }
 
   buy(c, shopId, itemId) {
+    itemId = Number(itemId);
     const shop = SHOPS[shopId];
     if (!shop || !shop.stock.includes(itemId)) throw new GameError('NOT_IN_STOCK', 'Такого товара нет');
     const item = ITEMS[itemId];
