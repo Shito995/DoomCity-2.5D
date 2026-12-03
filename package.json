@@ -1,7 +1,7 @@
 {
   "name": "doomcity-2.5d",
   "private": true,
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Город без надежд — 2.5D клиент (Three.js) с отделённой игровой логикой и адаптерами Local/PHP",
   "type": "module",
   "scripts": {
@@ -12,7 +12,10 @@
     "preview": "vite preview",
     "test": "vitest run --passWithNoTests",
     "test:watch": "vitest",
-    "prepare": "git config core.hooksPath .githooks || true"
+    "prepare": "git config core.hooksPath .githooks || true",
+    "import:texts": "node tools/import/import-texts.mjs",
+    "import:db": "node tools/import/import-db.mjs",
+    "import:db:plan": "node tools/import/import-db.mjs --dry-run"
   },
   "dependencies": {
     "three": "0.128.0"
