@@ -1,5 +1,6 @@
 import { BALANCE } from '../../data/balance.js';
 import { RULES } from '../../data/original/rules.js';
+import * as M from './combatMath.js';
 
 // FormulaEngine — ВСЕ математические расчёты игры в одном месте.
 //
@@ -74,130 +75,41 @@ export class FormulaEngine {
     return this._t('hpPerTick', { con: r4(con), level }, int(con * (1 + level / 150) * this.R.character.hpRegenCoefficient), quiet);
   }
   // Броня игрока (CombatFormulaCalculator::playerArmor) — процент и «безусловная» часть.
-  playerArmor({ baseArmor, level, armorSkill, bonus = 0, armorLevel = 0, weaponLevel = 0 }, quiet) {
-    const delta = Math.max(-25, armorLevel - weaponLevel);
-    const eff = baseArmor * ((level + 225) / 300) * ((armorSkill + 200) / 300) * (1 + Math.min(1, delta / 75)) + bonus;
-    return this._t('playerArmor', { baseArmor, level, armorSkill: r4(armorSkill) }, { percent: r4(Math.max(0, Math.min(eff, 90))), flat: r4(Math.max(eff - 50, 0)) }, quiet);
-  }
-  mobArmor({ armor, armorFlat = 0 }, quiet) {
-    return this._t('mobArmor', { armor, armorFlat }, { percent: Math.trunc(Math.min(97, armor)), flat: Math.trunc(Math.min(90, armorFlat)) }, quiet);
+  playerArmor({ baseArmor, level, armorSkill, bonus = 0, armorLevel = 0, weaponLevel = 0, escaping = false, lazyRounds = 0, round = 1 }, quiet) {
+    return this._t('playerArmor', { baseArmor, level, armorSkill: r4(armorSkill), bonus, armorLevel, weaponLevel },
+      M.playerArmor(baseArmor, level, armorSkill, bonus, armorLevel, weaponLevel, escaping, lazyRounds, round), quiet);
   }
 
-  // ---------- бой (battle.pm) ----------
-  evasion({ mask, dex, luck, level, bonus = 0 }, quiet) {
-    const v = Math.min((pow(mask, 0.6) + pow(dex, 0.6) + pow(luck, 0.5)) * (1 + (35 + level) / 150) + bonus, 166);
-    return this._t('evasion', { mask: r4(mask), dex: r4(dex), luck: r4(luck), level, bonus }, r4(Math.min(95, Math.min(v, 60) + pow(v - 60, 0.75))), quiet);
-  }
-  // newbieShield: моб ниже 10 уровня против бойца, у которого меньше 10 боёв, — меткость = % его здоровья
-  // («чем юзеру больнее, тем попадаем кривее», battle.pm:629-635).
-  accuracy({ skill, dex, level, attackAcc = 1, skillBonus = 0, weaponAcc = 0, newbieShield = null }, quiet) {
-    const mult = Math.min(((200 + dex) / 300) * ((175 + level) / 250), 2);
-    let raw = Math.min((50 + (skill || 5) + skillBonus) * mult + weaponAcc, 500) * attackAcc;
-    if (newbieShield) raw = 100 * newbieShield.hp / Math.max(1, newbieShield.maxHp);
-    const acc = Math.min(raw, 100) + pow(raw - 100, 0.8);
-    return this._t('accuracy', { skill: r4(skill), skillBonus, weaponAcc, dex: r4(dex), level, attackAcc }, { accuracy: r4(acc), overflow: r4(pow(acc - 150, 0.7)) }, quiet);
-  }
-  rangeCoefficient({ skillId, distance, weaponRange }, quiet) {
-    const C = this.R.combat;
-    let v;
-    if (weaponRange <= 0) v = 0;
-    else if (C.contactSkills.includes(skillId)) {
-      v = distance <= weaponRange * 0.8 ? C.contactHitCoefficient
-        : C.contactHitCoefficient * Math.max(0, 1 - (distance - weaponRange * 0.8) / (weaponRange * 0.2 + 0.3));
-    } else {
-      v = Math.max(0.01, C.distantHitCoefficient * Math.sin(1.5 * (3.1415 / 50 + 3.1415 * distance / (2 * weaponRange))));
-      if (weaponRange * 1.5 < distance) v = 0;
-    }
-    return this._t('rangeCoefficient', { skillId, distance, weaponRange }, r4(v), quiet);
-  }
-  hitChance({ range, accuracy, overflow, evasion }, quiet) {
-    const p = Math.min(0.9, Math.max(0, range * ((accuracy / 100) * (1 - evasion / 100) + overflow / 100)));
-    return this._t('hitChance', { range, accuracy, overflow, evasion }, r4(p), quiet);
-  }
-  critChance({ luck, weaponCrit = 0, attackCrit = 0 }, quiet) {
-    const raw = weaponCrit + attackCrit + luck / 5;
-    return this._t('critChance', { luck: r4(luck), attackCrit, weaponCrit }, r4(Math.min(0.9, (Math.min(50, raw) + pow(raw - 50, 0.85)) / 100)), quiet);
-  }
-  rollHit(chance) {
+  // ---------- бой (battle.pm → php_game CombatFormulaCalculator → combatMath.js) ----------
+  // Любая функция боевой математики вызывается через calc: результат попадает в журнал формул.
+  calc(fn, ...args) { return this._t(fn, args, M[fn](...args)); }
+  quiet(fn, ...args) { return M[fn](...args); }
+  unit() { return this.rng.next(); }
+  rollDrop(itemId, chance) {
     const roll = this.rng.next();
-    return this._t('rollHit', { chance, roll: r4(roll) }, roll < chance);
+    return this._t('rollDrop', { itemId, chance, roll: r4(roll) }, roll < chance);
   }
-  rollCrit(chance) {
-    const roll = this.rng.next();
-    return this._t('rollCrit', { chance, roll: r4(roll) }, roll < chance);
-  }
-  // Урон: max = урон оружия × бонус атаки; min зависит от навыка (и силы в контактном бою).
-  // Бонусы (game.bonus): b_m_weapon_dam — множитель урона оружия, b_weapon_dam — прибавка, skillBonus — b_skillN.
-  damageRange({ weaponDam, attackDam = 1, ammoDam = 0, skillId, skill, str, isMob, multBonus = 0, addBonus = 0, skillBonus = 0 }, quiet) {
-    const max = Math.max(0, (weaponDam * (1 + multBonus) + addBonus + ammoDam) * attackDam);
-    let f = (skill + skillBonus) / 150;
-    if (!isMob && this.R.combat.contactSkills.includes(skillId)) f *= str / 70;
-    const min = Math.max(0, Math.min(f * max, max * 0.9));
-    return this._t('damageRange', { weaponDam, attackDam, skillId, skill: r4(skill), skillBonus, str: r4(str), isMob: !!isMob }, { min: r4(min), max: r4(max) }, quiet);
-  }
-  rollDamage({ min, max }) {
-    const roll = this.rng.next();
-    return this._t('rollDamage', { min, max, roll: r4(roll) }, r4(roll * (max - min) + min));
-  }
-  // Броня: обычный удар режется процентом и «безусловной» частью; крит — только безусловной.
-  mitigate({ damage, armorPercent, armorFlat, crit, targetIsMob }) {
-    let after;
-    if (crit) {
-      const eat = targetIsMob ? armorFlat : Math.min(85, pow(armorFlat - 16, 0.88));
-      after = Math.max(1, damage - damage * eat / 100);
-    } else {
-      const p = damage * (1 - Math.min(100, Math.max(0, armorPercent)) / 100);
-      after = Math.max(p * 0.45, p - armorFlat * 2);
-    }
-    after = Math.max(0, after);
-    return this._t('mitigate', { damage, armorPercent, armorFlat, crit: !!crit }, { damage: Math.round(after), absorbed: r4(Math.min(damage - after, crit ? 500 : 1000)) });
-  }
-  // Лечение бутылкой (навык 6 «Метаболизм»): max = «урон» бутылки, min = навык/150 × max.
-  drinkHeal({ itemDam, skill6, hp, maxHp }) {
-    const max = Math.max(0, itemDam), min = Math.min(skill6 / 150 * max, max * 0.9);
-    const roll = this.rng.next();
-    const v = Math.round(roll * (max - min) + min);
-    return this._t('drinkHeal', { itemDam, skill6: r4(skill6), roll: r4(roll) }, Math.max(0, Math.min(v, maxHp - hp)));
-  }
+  dropCount([min, max]) { return this._t('dropCount', { min, max }, this.rng.int(min, max)); }
 
   // ---------- рост навыков ----------
-  levelDelta(opp, own) { const D = this.R.combat.levelDelta; return Math.max(0, Math.min(2 * D, opp - own + D)); }
-  _slowdown(level) {
-    const C = this.R.combat;
-    return level >= C.expSlowdownLevel ? C.expSlowdownBase ** Math.max(level - C.expSlowdownLevel + 1, 1) : 1;
-  }
-  // Пирамида навыков: самый развитый боевой навык растёт быстрее остальных (SKILL_RANK_MULTIPLIERS).
-  pyramid(skills, skillId) {
-    const C = this.R.character, list = C.combatSkills.map(k => [k, skills[k] || 0]).sort((a, b) => b[1] - a[1]);
-    const rank = list.findIndex(([k]) => k === skillId);
-    return C.skillRankMultipliers[Math.max(0, rank)] ?? C.skillRankMultipliers.at(-1);
+  // Пирамида навыков (CombatExperienceCalculator::pyramidMultiplier): место навыка среди боевых
+  // (или прикладных) × (1 + b_exp_speed); боевые до 15 уровня — ×5 (NOOB_EXP_HALAVA).
+  pyramid(skills, skillId, level = 99, expSpeed = 0) {
+    const C = this.R.character;
+    const branch = C.combatSkills.includes(skillId) ? C.combatSkills : C.appliedSkills.includes(skillId) ? C.appliedSkills : null;
+    if (!branch) return 0;
+    const values = branch.map(k => skills[k] || 0).sort((a, b) => b - a);
+    const place = values.indexOf(skills[skillId] || 0);
+    let m = (C.skillRankMultipliers[place] ?? C.skillRankMultipliers[9]) * (1 + expSpeed);
+    if (this.R.combat.combatSkills.includes(skillId) && level < C.noobLevelExclusive) m *= C.noobExperienceMultiplier;
+    return Math.max(0, m);
   }
   noobMultiplier(level) { const C = this.R.character; return level < C.noobLevelExclusive ? C.noobExperienceMultiplier : 1; }
-  skillGain({ damage, oppLevel, ownLevel, luck, current, pyramid, skillId }) {
-    const delta = this.levelDelta(oppLevel, ownLevel), den = 3 * (current - 4) * (current - 3);
-    let v = 0;
-    if (damage && current < this.R.character.maxSkill && delta && den > 0 && pyramid > 0) {
-      let slow = this._slowdown(ownLevel);
-      if (skillId === 13) slow *= 2;
-      v = Math.min(Math.abs(damage * delta * luck / 100) * pyramid / (den * slow), 1);
-    }
-    return this._t('skillGain', { damage, oppLevel, ownLevel, skillId, current: r4(current), pyramid }, r4(v));
-  }
-  armorSkillGain({ absorbed, attackerLevel, defenderLevel, luck, current, pyramid }) {
-    const den = 3 * (current - 4) * (current - 3);
-    let v = 0;
-    if (absorbed > 0 && current < this.R.character.maxSkill && den > 0 && defenderLevel - attackerLevel <= 10) {
-      v = Math.min(Math.max(absorbed * (100 / current) * luck / 100, 0) * pyramid / (den * this._slowdown(defenderLevel)), 1);
-    }
-    return this._t('armorSkillGain', { absorbed, attackerLevel, defenderLevel, current: r4(current) }, r4(v));
-  }
-  evasionSkillGain({ range, attackerLevel, defenderLevel, luck, current, pyramid }) {
-    const den = 5 * (current - 4) * (current - 3), delta = this.levelDelta(attackerLevel, defenderLevel);
-    let v = 0;
-    if (range > 0 && defenderLevel >= 10 && current < this.R.character.maxSkill && den > 0 && pyramid > 0 && delta) {
-      v = Math.min(Math.max(0, range * 30 * delta * luck / 100 * pyramid) / (den * this._slowdown(defenderLevel)), 1);
-    }
-    return this._t('evasionSkillGain', { range, attackerLevel, defenderLevel, current: r4(current) }, r4(v));
+  // Ночью (0–5 ч) рост боевых навыков удваивается (CombatExperienceCalculator::awardMultiplier).
+  nightMultiplier(date) { const h = date.getHours(); return h >= 0 && h <= 5 ? 2 : 1; }
+  // Шок после смерти (HealthCalculator::deathShockSeconds).
+  deathShockSeconds({ con, bonusCon = 0, level }) {
+    return this._t('deathShockSeconds', { con: r4(con), level }, Math.max(1, 111 - con - bonusCon) * Math.max(1, level / 5) * this.R.combat.deathShockCoefficient);
   }
 
   // Смерть: каждый боевой навык больше 15 теряет 0.05 (меньше после 70 уровня) — HealthCalculator::applyDeathPenalty.
@@ -206,16 +118,6 @@ export class FormulaEngine {
     const mult = d > 0 ? Math.max(0.3, 1 - d * C.deathSkillCostLessCoefficient) : 1;
     return this._t('deathPenalty', { level }, r4(C.deathSkillCostBase * mult));
   }
-  respawnHp(maxHp) {
-    return this._t('respawnHp', { maxHp, share: this.b.defeat.respawnHpShare }, Math.ceil(maxHp * this.b.defeat.respawnHpShare));
-  }
-
-  // ---------- добыча (game.mob_drop_item: p — вероятность) ----------
-  rollDrop(itemId, chance) {
-    const roll = this.rng.next();
-    return this._t('rollDrop', { itemId, chance, roll: r4(roll) }, roll < chance);
-  }
-  dropCount([min, max]) { return this._t('dropCount', { min, max }, this.rng.int(min, max)); }
 
   // ---------- экономика (ShopPriceCalculator, PawnPriceCalculator) ----------
   // До 15 уровня цена не зависит от запасов магазина; дальше — зависит (запасы пока не моделируются).

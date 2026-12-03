@@ -1,5 +1,6 @@
+import { verifyEvents } from './combatVerifier.js';
 import { BALANCE } from '../data/balance.js';
-import { MONSTERS, MOB_POPS, MOB_GROUPS, RULES, FAMILIES } from '../data/registry.js';
+import { MONSTERS, MOB_POPS, MOB_GROUPS, RULES, FAMILIES, MAP as DB_MAP, CATALOG, ATTACKS, PERKS, SKILL_NAMES, ALL_FACTIONS, loadLabData } from '../data/registry.js';
 import { CHUNKS, START_CHUNK, CAPITAL_CHUNKS } from '../data/chunks/index.js';
 import { createRng } from './Rng.js';
 import { GameError } from './errors.js';
@@ -13,7 +14,7 @@ import { CombatEngine } from './systems/CombatEngine.js';
 import { WorldCollision } from './world/WorldCollision.js';
 import { chunkKey, localToWorld, worldToChunk } from './world/ChunkCoords.js';
 
-export const SAVE_VERSION = 3; // 3 — данные и правила оригинала (навыки вместо опыта, item_id/mob_id)
+export const SAVE_VERSION = 4; // 4 — бой 0.8: руки, износ, состояния, перки
 
 // GameEngine — авторитетное состояние игры для ЛОКАЛЬНОГО режима.
 // Именно его заменит PHP-сервер: у сервера будут те же методы (см. docs/API.md).
@@ -28,7 +29,7 @@ export class GameEngine {
     this.F = new FormulaEngine(this.rng, balance);
     this.inv = new InventorySystem();
     this.quests = new QuestSystem();
-    this.chars = new CharacterSystem({ formulas: this.F, inventory: this.inv, quests: this.quests });
+    this.chars = new CharacterSystem({ formulas: this.F, inventory: this.inv, quests: this.quests, now });
     this.econ = new EconomySystem({ inventory: this.inv, formulas: this.F });
     this.buildings = new BuildingSystem({ formulas: this.F, characters: this.chars, economy: this.econ, inventory: this.inv, quests: this.quests, rng: this.rng });
     this.combatEngine = new CombatEngine({ formulas: this.F, characters: this.chars, inventory: this.inv, quests: this.quests, balance, rules: RULES, now });
@@ -59,7 +60,7 @@ export class GameEngine {
   }
 
   // ---------- сохранение ----------
-  save() { return { version: SAVE_VERSION, char: structuredClone(this.char) }; }
+  save() { return { version: SAVE_VERSION, char: structuredClone(this._realChar || this.char) }; }
   // Сохранения версий 1–2 (тестовые правила) несовместимы с правилами оригинала — начинаем заново.
   load(data) {
     if (!data || data.version !== SAVE_VERSION || !data.char) return false;
@@ -238,16 +239,13 @@ export class GameEngine {
     const pos = (m) => seen.get(m.id) || m;
     const fp = pos(first);
     const C = this.b.combat;
-    // В бой вступает вся группа первой твари (как в оригинале), плюс тех, кто рядом — до maxPack.
+    // В бой вступает вся группа первой твари (как в оригинале), плюс те, кто совсем рядом — до maxPack.
     const near = [...this.monsters.values()].filter(m => m !== first && !m.dead && m.cx === first.cx && m.cy === first.cy &&
       (m.groupId === first.groupId && Math.hypot(pos(m).x - fp.x, pos(m).z - fp.z) < C.packRadius * 1.5 || Math.hypot(pos(m).x - fp.x, pos(m).z - fp.z) < C.packRadius / 2));
     const pack = [first, ...near].slice(0, C.maxPack);
-    const { combat, events } = this.combatEngine.create({
-      char: this.char,
-      playerPos,
-      monsters: pack.map(m => ({ id: m.id, type: m.type, hp: m.hp, x: pos(m).x, z: pos(m).z })),
-      isBlocked: (x, z, r) => this.collision.isBlocked(x, z, r)
-    });
+    const anchor = { x: (playerPos.x + fp.x) / 2, z: (playerPos.z + fp.z) / 2 };
+    const { combat, events } = this.combatEngine.create({ char: this.char, monsters: pack.map(m => ({ id: m.id, type: m.type, hp: m.hp })), anchor });
+    combat.cell = def.cell;
     this.combat = combat;
     return { combat: this.combatEngine.view(combat, this.char), events };
   }
@@ -258,25 +256,29 @@ export class GameEngine {
   }
 
   combatAction(type, params = {}) {
-    const cb = this._requireCombat(), ce = this.combatEngine;
+    const cb = this._requireCombat(), ce = this.combatEngine, c = this.char;
     const handlers = {
-      selectTarget: () => ce.selectTarget(cb, this.char, params),
-      move: () => ce.move(cb, this.char, params),
-      attack: () => ce.attack(cb, this.char, params),
-      reload: () => ce.reload(cb, this.char),
-      medkit: () => ce.useMedkit(cb, this.char),
-      wait: () => ce.wait(cb, this.char),
-      endTurn: () => ce.endTurn(cb, this.char),
-      flee: () => ce.flee(cb, this.char),
-      approach: () => ce.approach(cb, this.char, params),
-      retreat: () => ce.retreat(cb, this.char, params),
-      cancelLast: () => ce.cancelLast(cb, this.char),
-      randomTarget: () => ce.randomTarget(cb, this.char)
+      selectTarget: () => ce.selectTarget(cb, c, params),
+      move: () => ce.move(cb, c, params),
+      attack: () => ce.attack(cb, c, params),
+      reload: () => ce.reload(cb, c),
+      unload: () => ce.unload(cb, c),
+      equip: () => ce.equip(cb, c, params),
+      remove: () => ce.remove(cb, c, params),
+      perk: () => ce.perk(cb, c, params),
+      medkit: () => ce.useMedkit(cb, c),
+      wait: () => ce.wait(cb, c),
+      endTurn: () => ce.endTurn(cb, c),
+      flee: () => ce.flee(cb, c),
+      approach: () => ce.approach(cb, c, params),
+      retreat: () => ce.retreat(cb, c, params),
+      cancelLast: () => ce.cancelLast(cb, c),
+      randomTarget: () => ce.randomTarget(cb, c)
     };
     if (!handlers[type]) throw new GameError('BAD_ACTION', 'Неизвестное действие');
     const { events } = handlers[type]();
-    if (cb.result) this._resolveCombat(cb, events);
-    return { combat: ce.view(cb, this.char), events };
+    if (cb.result && !cb.resolved) this._resolveCombat(cb, events);
+    return { combat: ce.view(cb, c), events };
   }
 
   getCombat() {
@@ -286,29 +288,150 @@ export class GameEngine {
 
   // Итоги боя переносятся в мир (раненые твари, погибшие, поражение игрока).
   _resolveCombat(cb, events) {
+    cb.resolved = true;
+    if (cb.lab) return;
+    const ce = this.combatEngine;
     for (const u of cb.units) {
       if (u.kind !== 'monster') continue;
       const m = this.monsters.get(u.id);
       if (!m) continue;
-      const p = this.combatEngine.cellPos(cb, u.i, u.j);
-      if (u.dead) { m.dead = true; m.diedAt = this.now(); m.hp = 0; }
+      const p = ce.worldPos(cb, u.x, u.y);
+      if (u.dead || u.hp <= 0) { m.dead = true; m.diedAt = this.now(); m.hp = 0; }
       else if (cb.result === 'lose') { m.hp = MONSTERS[m.type].hp; m.x = +p.x.toFixed(2); m.z = +p.z.toFixed(2); }
       else { m.hp = u.hp; m.x = +p.x.toFixed(2); m.z = +p.z.toFixed(2); }
     }
-    const pp = this.combatEngine.cellPos(cb, this.combatEngine.player(cb).i, this.combatEngine.player(cb).j);
+    const pl = ce.player(cb), pp = ce.worldPos(cb, pl.x, pl.y);
     if (cb.result === 'lose') {
-      // Смерть по правилам оригинала: потеря части боевых навыков (HealthCalculator::applyDeathPenalty).
-      const skillLoss = this.chars.applyDeath(this.char);
-      this.char.hp = this.F.respawnHp(this.char.maxHp);
-      const home = this._homeChunk();
-      const r = localToWorld(home.cx, home.cy, home.respawnPoint.x, home.respawnPoint.z);
-      this.char.location = { cx: home.cx, cy: home.cy, x: r.x, z: r.z };
-      const ev = events.find(e => e.type === 'defeat');
-      Object.assign(ev, { moneyLost: 0, skillLoss, hp: this.char.hp, respawn: { ...this.char.location } });
+      const ev = events.find(e => e.type === 'defeat') || {};
+      Object.assign(ev, this._onDeath(cb));
     } else {
       const c = worldToChunk(pp.x, pp.z);
-      this.char.location = { cx: c.cx, cy: c.cy, x: +pp.x.toFixed(2), z: +pp.z.toFixed(2) };
+      if (this.chunks[chunkKey(c.cx, c.cy)] && !this.collision.isBlocked(pp.x, pp.z, 0.4)) this.char.location = { cx: c.cx, cy: c.cy, x: +pp.x.toFixed(2), z: +pp.z.toFixed(2) };
     }
+  }
+
+  // Смерть в бою с мобами (CombatService::finishBattle 'defeat'): навыки НЕ теряются (только в PvP),
+  // здоровье 0 и дальше восстанавливается само, состояния сбрасываются, шок после смерти,
+  // перенос на точку возрождения; с 15 уровня вне безопасной зоны часть вещей выпадает (PlayerDropRules).
+  _onDeath(cb) {
+    const c = this.char, R = RULES.combat;
+    const d = this.chars.derived(c);
+    const lost = [];
+    const cell = DB_MAP[cb.cell];
+    if (c.lvl >= R.dropMinVictimLevel && cell && (cell.warType & R.safeZoneBit) === 0) {
+      const count = Math.trunc(Math.max(R.dropOnMobKill + 1 - (this.F.unit() * 100) ** 0.5, 0));
+      const pool = [...this.inv.equipped(c).map(x => ({ from: 'eq', slot: x.slot, item: x.item })), ...this.inv.bagList(c).filter(x => !x.item.heap).map(x => ({ from: 'bag', item: x.item }))];
+      for (let k = 0; k < Math.min(count, pool.length); k++) {
+        const idx = Math.min(Math.trunc(this.F.unit() * pool.length), pool.length - 1), x = pool[idx];
+        pool[idx] = pool[pool.length - 1]; pool.pop();
+        if (x.from === 'bag') this.inv.takeFromBag(c, x.item.id);
+        else if (x.slot === 300) c.left = null;
+        else if ([301, 310, 333].includes(x.slot)) { c.weapon = null; c.weaponState = null; c.clip = 0; }
+        else { delete c.wear[x.slot]; delete c.wearState[x.slot]; }
+        lost.push({ id: x.item.id, name: x.item.name });
+      }
+    }
+    const shock = this.F.deathShockSeconds({ con: d.stats.con, level: d.level });
+    c.shockUntil = this.now() + shock * 1000;
+    c.hp = 0; c.regenAt = this.now();
+    c.drunk = c.stun = c.bleed = c.blind = 0;
+    const home = this._homeChunk();
+    const r = localToWorld(home.cx, home.cy, home.respawnPoint.x, home.respawnPoint.z);
+    c.location = { cx: home.cx, cy: home.cy, x: r.x, z: r.z };
+    this.chars.recalc(c);
+    return { skillLoss: 0, lostItems: lost, shockSeconds: +shock.toFixed(1), hp: 0, respawn: { ...c.location } };
+  }
+
+  // ---------- режим тестирования боя (только Local) ----------
+  // Справочник для экрана настройки: все мобы, оружие, одежда, патроны, бутылки, перки, Семьи.
+  async labInfo() {
+    await loadLabData();
+    const items = Object.values(CATALOG);
+    const brief = (i) => ({ id: i.id, name: i.name, slot: i.slot, skill: i.skill, dam: i.dam, def: i.def, range: i.range, minLevel: i.minLevel, heap: !!i.heap, needAmmoType: i.needAmmoType || null,
+      attacks: i.attackList.map(a => ({ id: a.attackType, title: a.title, ap: a.ap, ammo: a.ammo })) });
+    return { lab: {
+      mobs: Object.values(MONSTERS).map(m => ({ id: m.id, name: m.name, lvl: m.lvl, hp: m.hp, armor: m.armor, weapon: m.weapon?.name || null })).sort((a, b) => a.lvl - b.lvl || a.id - b.id),
+      weapons: items.filter(i => [301, 310, 300].includes(i.slot) && i.attackList.length && i.kind !== 'drink' && !i.isSystem).map(brief),
+      mobWeapons: items.filter(i => i.isSystem && i.attackList.length).length,
+      armor: items.filter(i => i.kind === 'armor').map(brief),
+      ammo: items.filter(i => i.kind === 'ammo').map(i => ({ id: i.id, name: i.name, ammoType: i.ammoType, dam: i.dam })),
+      drinks: items.filter(i => i.kind === 'drink').map(brief),
+      perks: Object.values(PERKS).map(p => ({ id: p.perkId, name: p.name, active: !!p.active, rounds: p.rounds, coolDown: p.coolDown })),
+      factions: Object.values(ALL_FACTIONS).map(f => ({ id: f.factionId, name: f.name })),
+      attacks: Object.keys(ATTACKS).length, skills: SKILL_NAMES
+    } };
+  }
+
+  // Бой на тестовом бойце: настоящий персонаж не меняется (сохраняется отдельно и возвращается после боя).
+  // setup: { mobs:[{mobId,count}], weapon, left, wear:{slot:id}, bag:{id:n}, skills:{id:v}, factionId, perks:[], hp, distance, seed, battles }
+  // Массовая проверка: N боёв с простым ИИ бойца (подойти на дальность оружия, бить первой атакой, перезаряжаться).
+  // Каждый удар сверяется с формулами оригинала (core/combatVerifier.js).
+  async labSimulate(setup = {}, n = 20) {
+    n = Math.max(1, Math.min(500, Number(n) || 20));
+    const sum = { fights: n, win: 0, lose: 0, fled: 0, draw: 0, rounds: 0, attacks: 0, hits: 0, crits: 0, dealt: 0, taken: 0, checked: 0, problems: [] };
+    for (let k = 0; k < n; k++) {
+      await this.labStartCombat({ ...setup, seed: (Number(setup.seed) || 1) + k });
+      const cb = this.combat, ce = this.combatEngine, c = this.char;
+      const events = [];
+      for (let r = 0; r < 60 && !cb.result; r++) {
+        for (let g = 0; g < 12; g++) {
+          const v = ce.view(cb, c), tgt = v.units.find(u => u.id === v.targetId);
+          const atk = v.actions.find(a => a.id === 'attack' && a.enabled && !a.far);
+          const rel = v.actions.find(a => a.id === 'reload' && a.enabled);
+          try {
+            if (atk) ce.attack(cb, c, { attackSlot: atk.attackSlot, hand: atk.hand });
+            else if (rel && v.weapon.clipMax && v.weapon.clip === 0) ce.reload(cb, c);
+            else if (tgt && tgt.canApproach && tgt.distance > Math.max(1, v.weapon.range) * 0.8) ce.approach(cb, c, { targetId: tgt.id });
+            else break;
+          } catch { break; }
+        }
+        events.push(...ce.endTurn(cb, c).events);
+      }
+      const v = this.verify(events);
+      sum.checked += v.checked; sum.problems.push(...v.problems.slice(0, 5));
+      sum[cb.result || 'draw']++;
+      sum.rounds += cb.round;
+      for (const e of events) if (e.type === 'attack' && e.attackerId === 'player') { sum.attacks++; if (e.hit) sum.hits++; if (e.crit) sum.crits++; }
+      sum.dealt += cb.stats.dealt; sum.taken += cb.stats.taken;
+      if (!cb.result) cb.result = 'draw';
+      this.finishCombat();
+    }
+    const f = (x) => +x.toFixed(2);
+    return { sim: { ...sum, winRate: f(sum.win / n), hitRate: f(sum.attacks ? sum.hits / sum.attacks : 0), avgRounds: f(sum.rounds / n),
+      avgDealt: f(sum.dealt / n), avgTaken: f(sum.taken / n), problems: sum.problems.slice(0, 20), ok: sum.problems.length === 0 } };
+  }
+
+  verify(events) { return verifyEvents(events); }
+
+  async labStartCombat(setup = {}) {
+    await loadLabData();
+    if (this.combat && !this.combat.result) throw new GameError('IN_COMBAT', 'Сначала закончите текущий бой');
+    if (!this._realChar) this._realChar = this.char;
+    const c = createCharacter(RULES, this._realChar.location);
+    c.weapon = null; c.wear = {}; c.wearState = {}; c.bag = {}; c.left = null;
+    for (const [k, v] of Object.entries(setup.skills || {})) c.skills[k] = Number(v);
+    if (setup.factionId != null) c.factionId = Number(setup.factionId);
+    c.perks = (setup.perks || []).map(Number).filter(id => PERKS[id]);
+    c.battles = setup.battles ?? 20;
+    for (const [id, n] of Object.entries(setup.bag || {})) if (CATALOG[id] && n > 0) this.inv.addToBag(c, Number(id), Number(n));
+    for (const [, id] of Object.entries(setup.wear || {})) if (CATALOG[id]?.kind === 'armor') this.inv.give(c, CATALOG[id]);
+    if (setup.weapon && CATALOG[setup.weapon]) { const w = CATALOG[setup.weapon]; if (w.heap) { this.inv.addToBag(c, w.id, setup.weaponCount || 10); this.inv.equipFromBag(c, w.id); } else this.inv.give(c, w); }
+    if (setup.left && CATALOG[setup.left]) { const l = CATALOG[setup.left]; this.inv.addToBag(c, l.id, l.heap ? (setup.leftCount || 3) : 1); this.inv.equipFromBag(c, l.id); }
+    this.chars.recalc(c);
+    if (setup.loadClip !== false) this.inv.reload(c);
+    c.hp = setup.hp ? Math.min(Number(setup.hp), c.maxHp) : c.maxHp;
+    this.char = c;
+    if (setup.seed != null) { this.rng.reseed?.(Number(setup.seed)); }
+    const list = [];
+    let n = 0;
+    for (const m of setup.mobs || []) for (let k = 0; k < Math.max(1, Number(m.count) || 1); k++) {
+      if (!MONSTERS[m.mobId]) throw new GameError('NO_MONSTER', 'Нет моба ' + m.mobId);
+      list.push({ id: 'lab' + (++n), type: Number(m.mobId), hp: MONSTERS[m.mobId].hp, name: MONSTERS[m.mobId].name + ((m.count || 1) > 1 ? ' ' + (k + 1) : '') });
+    }
+    const { combat, events } = this.combatEngine.create({ char: c, monsters: list, anchor: setup.anchor || { x: this._realChar.location.x ?? 0, z: this._realChar.location.z ?? 0 }, options: { distance: setup.distance ?? null } });
+    combat.lab = true;
+    this.combat = combat;
+    return { combat: this.combatEngine.view(combat, c), events, character: this.chars.snapshot(c) };
   }
 
   finishCombat() {
@@ -316,6 +439,7 @@ export class GameEngine {
     if (!cb.result) throw new GameError('COMBAT_NOT_OVER', 'Бой ещё идёт');
     const result = cb.result;
     this.combat = null;
+    if (cb.lab && this._realChar) { this.char = this._realChar; this._realChar = null; return { result, lab: true, location: { ...this.char.location } }; }
     return { result, location: { ...this.char.location } };
   }
 }

@@ -2,7 +2,7 @@ import { GameEngine } from '../../core/GameEngine.js';
 import { BALANCE } from '../../data/balance.js';
 import { PREHISTORY } from '../../data/lore.js';
 
-const SAVE_KEY = 'doomcity25d_save_v3';
+const SAVE_KEY = 'doomcity25d_save_v4';
 
 // LocalGameAdapter — тестовый режим без сервера.
 // Внутри работает GameEngine (боты-твари, временные формулы), а наружу отдаётся
@@ -43,6 +43,13 @@ export class LocalGameAdapter {
       combatRandomTarget: combat('randomTarget'),
       combatAttack: combat('attack'),
       combatReload: combat('reload'),
+      combatUnload: combat('unload'),
+      combatEquip: combat('equip'),
+      combatRemove: combat('remove'),
+      combatPerk: combat('perk'),
+      labInfo: () => g.labInfo(),
+      labStartCombat: (p) => g.labStartCombat(p),
+      labSimulate: (p) => g.labSimulate(p.setup, p.n),
       combatUseMedkit: combat('medkit'),
       combatWait: combat('wait'),
       combatEndTurn: combat('endTurn'),
@@ -60,7 +67,7 @@ export class LocalGameAdapter {
       g.tick();
       g.regen();
       g.gate(method);
-      const out = handler(JSON.parse(JSON.stringify(params ?? {}))) || {};
+      const out = (await handler(JSON.parse(JSON.stringify(params ?? {})))) || {};
       const { events = [], ...data } = out;
       this._persist();
       return JSON.parse(JSON.stringify({ ok: true, data, events, player: g.getPlayer(), debug: { adapter: 'local', formulasVersion: g.F.version, formulas: g.F.takeTraces() } }));

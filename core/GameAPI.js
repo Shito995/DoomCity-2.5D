@@ -15,7 +15,8 @@ export const API_METHODS = [
   'enterBuilding', 'buildingAction', 'getCharacterSheet', 'equipItem', 'getFactionStatus', 'chooseFaction',
   'startCombat', 'getCombat', 'combatSelectTarget', 'combatMove', 'combatAttack',
   'combatApproach', 'combatRetreat', 'combatCancelLast', 'combatRandomTarget',
-  'combatReload', 'combatUseMedkit', 'combatWait', 'combatEndTurn', 'combatFlee', 'finishCombat',
+  'combatReload', 'combatUnload', 'combatEquip', 'combatRemove', 'combatPerk', 'combatUseMedkit', 'combatWait', 'combatEndTurn', 'combatFlee', 'finishCombat',
+  'labInfo', 'labStartCombat', 'labSimulate',
   'resetProgress'
 ];
 
@@ -84,12 +85,19 @@ export class GameAPI {
   startCombat(payload) { return this.call('startCombat', payload); }
   getCombat() { return this.call('getCombat'); }
   combatSelectTarget(targetId) { return this.call('combatSelectTarget', { targetId }); }
-  combatMove(i, j) { return this.call('combatMove', { i, j }); }
+  combatMove(angle) { return this.call('combatMove', { angle }); }
   combatApproach(targetId) { return this.call('combatApproach', { targetId }); }
   combatRetreat(targetId) { return this.call('combatRetreat', { targetId }); }
   combatCancelLast() { return this.call('combatCancelLast'); }
   combatRandomTarget() { return this.call('combatRandomTarget'); }
-  combatAttack(attackIndex, targetId) { return this.call('combatAttack', { attackIndex, targetId }); }
+  combatAttack(attackSlot, targetId, hand = 'main') { return this.call('combatAttack', { attackSlot, targetId, hand }); }
+  combatUnload() { return this.call('combatUnload'); }
+  combatEquip(itemId) { return this.call('combatEquip', { itemId }); }
+  combatRemove(hand) { return this.call('combatRemove', { hand }); }
+  combatPerk(perkId) { return this.call('combatPerk', { perkId }); }
+  labInfo() { return this.call('labInfo'); }
+  labStartCombat(setup) { return this.call('labStartCombat', setup); }
+  labSimulate(setup, n) { return this.call('labSimulate', { setup, n }); }
   combatReload() { return this.call('combatReload'); }
   combatUseMedkit() { return this.call('combatUseMedkit'); }
   combatWait() { return this.call('combatWait'); }

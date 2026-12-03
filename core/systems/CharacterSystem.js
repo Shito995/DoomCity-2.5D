@@ -1,4 +1,4 @@
-import { RULES, START_ITEMS, CATALOG, familyById, SKILL_NAMES, factionBonus } from '../../data/registry.js';
+import { RULES, START_ITEMS, CATALOG, familyById, SKILL_NAMES, factionBonus, BONUSES, PERKS } from '../../data/registry.js';
 
 // Новый боец — как в оригинале (GAME/Init.pm create_login + первый заход server.pl): Семья 10 «Новичок»,
 // стартовые характеристики и навыки, 500 монет, стартовые вещи из game.start_item.
@@ -10,7 +10,11 @@ export function createCharacter(rules = RULES, location = { cx: 0, cy: 0, x: 0, 
     factionId: S.factionId, sexId: S.sexId,
     skills, startStats: [...S.stats],
     hp: S.hp, money: S.money,
-    weapon: null, wear: {}, bag: {}, clip: 0,
+    weapon: null, left: null, wear: {}, bag: {}, clip: 0, clipAmmo: null,
+    weaponState: null, wearState: {}, bagState: {},
+    drunk: 0, stun: 0, bleed: 0, blind: 0,        // состояния живут и вне боя, спадают в бою
+    perks: [], perkState: {},                     // изученные перки (game.perk), состояние активных
+    rating: 0, battles: 0, shockUntil: 0,
     kills: 0,
     quest: { idx: 0, taken: false, prog: 0 },
     location: { ...location },
@@ -19,8 +23,8 @@ export function createCharacter(rules = RULES, location = { cx: 0, cy: 0, x: 0, 
   for (const s of START_ITEMS) {
     const it = CATALOG[s.itemId];
     if (!it) continue;
-    if (it.kind === 'weapon') c.weapon = it.id;
-    else if (it.kind === 'armor') c.wear[it.slot] = it.id;
+    if (it.kind === 'weapon') { c.weapon = it.id; c.weaponState = s.state; }
+    else if (it.kind === 'armor') { c.wear[it.slot] = it.id; c.wearState[it.slot] = s.state; }
     else c.bag[it.id] = (c.bag[it.id] || 0) + 1;
   }
   return c;
@@ -28,31 +32,58 @@ export function createCharacter(rules = RULES, location = { cx: 0, cy: 0, x: 0, 
 
 // Характеристики персонажа: уровень и статы считаются из навыков (формулы оригинала).
 export class CharacterSystem {
-  constructor({ formulas, inventory, quests }) {
+  constructor({ formulas, inventory, quests, now = () => Date.now() }) {
     this.F = formulas;
     this.inv = inventory;
     this.quests = quests;
+    this.now = now;
   }
 
-  // Сумма бонусов бойца (get_bonus оригинала). Пока источник один — бонус Семьи (game.bonus).
-  // Бонусы вещей, перков и званий добавятся сюда же (0.10).
-  bonuses(c) {
+  // Сумма бонусов бойца (get_bonus оригинала): Семья (game.bonus, bonus_id = faction_id),
+  // надетые вещи (bonus_def, bonus_rating — если хватает рейтинга), перки (пассивные — всегда,
+  // активные — пока действуют). Список источников возвращается для журнала боя.
+  bonusSources(c, level = c.lvl) {
+    const out = [];
+    const fb = factionBonus(c.factionId);
+    if (Object.keys(fb).length) out.push({ source: 'Семья', values: fb });
+    for (const id of this.inv.equipment(c, level).bonusIds) {
+      const b = BONUSES[id];
+      if (b && (b.rating || 0) <= (c.rating || 0)) out.push({ source: 'вещь', bonusId: id, values: b.values });
+    }
+    for (const pid of c.perks || []) {
+      const p = PERKS[pid];
+      if (!p) continue;
+      const on = p.active ? !!c.perkState?.[pid]?.active : true;
+      if (on && BONUSES[p.bonusId]) out.push({ source: 'перк', perkId: pid, values: BONUSES[p.bonusId].values });
+    }
+    return out;
+  }
+  bonuses(c, level = c.lvl) {
     const out = {};
-    for (const set of [factionBonus(c.factionId)]) for (const [k, v] of Object.entries(set)) out[k] = (out[k] || 0) + v;
+    for (const s of this.bonusSources(c, level)) for (const [k, v] of Object.entries(s.values)) out[k] = (out[k] || 0) + v;
     return out;
   }
 
-  // Пересчёт производных величин; вызывается после любого изменения навыков, вещей или Семьи.
+  shocked(c) { return (c.shockUntil || 0) > this.now(); }
+
+  // Пересчёт производных величин (DerivedStatsCalculator): уровень, характеристики, здоровье, ОД, вес, броня.
   derived(c, quiet = true) {
     const ls = this.F.levelAndStats(c.skills, c.startStats, quiet);
-    const b = this.bonuses(c), B = (k) => b[k] || 0;
+    const b = this.bonuses(c, ls.level), B = (k) => b[k] || 0;
     const str = ls.stats[0] + B('b_stat1'), dex = ls.stats[1] + B('b_stat2'), con = ls.stats[2] + B('b_stat3'), wit = ls.stats[3] + B('b_stat4');
     const level = ls.level + B('b_level');
+    const eq = this.inv.equipment(c, ls.level), shock = this.shocked(c);
+    let maxAp = this.F.maxAp({ dex: ls.stats[1] + B('b_stat2'), level, bonus: B('b_ap') }, quiet);
+    if (shock) maxAp = Math.trunc(maxAp * 2 / 3);
+    const maxWeight = 15000 + Math.trunc(600 * str);
+    if (eq.weight > maxWeight) maxAp = Math.trunc(maxAp * Math.max(1 - (eq.weight - maxWeight) / maxWeight, 0.25));
+    const armorBase = shock ? Math.trunc(eq.armor * 2 / 3) : eq.armor;
     return {
-      level: ls.level, progress: ls.progress, stats: { str, dex, con, wit }, bonus: b,
+      level: ls.level, effLevel: level, progress: ls.progress, stats: { str, dex, con, wit }, bonus: b,
       maxHp: this.F.maxHp({ con, level, bonus: B('b_max_hp') }, quiet),
-      maxAp: this.F.maxAp({ dex, level, bonus: B('b_ap') }, quiet),
-      armor: this.F.playerArmor({ baseArmor: this.inv.armorBase(c), level, armorSkill: c.skills[7] + B('b_skill7'), bonus: B('b_armor') }, quiet)
+      maxAp, maxWeight, weight: eq.weight, shock,
+      armorBase, armorLevel: eq.armorLevel, weaponLevel: eq.weaponLevel,
+      armor: this.F.playerArmor({ baseArmor: armorBase, level, armorSkill: c.skills[7] + B('b_skill7'), bonus: B('b_armor'), armorLevel: eq.armorLevel, weaponLevel: eq.armorLevel }, quiet)
     };
   }
 
@@ -74,8 +105,9 @@ export class CharacterSystem {
     return events;
   }
 
-  // Смерть: потеря части боевых навыков (как в оригинале).
-  applyDeath(c) {
+  // Потеря боевых навыков при смерти — в оригинале ТОЛЬКО если убил другой игрок
+  // (DeathSkillPenaltyPolicy::passesActorKindGate). В бою с мобами навыки не теряются.
+  applyDeathPenalty(c) {
     const cost = this.F.deathPenalty({ level: c.lvl });
     for (const k of this.F.R.character.combatSkills) if (c.skills[k] > 15 + cost) c.skills[k] = +(c.skills[k] - cost).toFixed(4);
     this.recalc(c);
@@ -97,14 +129,17 @@ export class CharacterSystem {
       hp: c.hp, maxHp: d.maxHp, maxAp: d.maxAp,
       stats: Object.fromEntries(Object.entries(d.stats).map(([k, v]) => [k, +v.toFixed(1)])),
       skills: Object.fromEntries(this.F.R.character.combatSkills.map(k => [k, +c.skills[k].toFixed(2)])),
-      armorValue: +d.armor.percent.toFixed(1),
+      armorValue: +d.armor.percent.toFixed(1), armor: d.armorBase,
+      effects: { drunk: c.drunk || 0, stun: c.stun || 0, bleed: c.bleed || 0, blind: c.blind || 0 },
+      shock: d.shock, weight: d.weight, maxWeight: d.maxWeight,
+      left: c.left ? { id: c.left, name: CATALOG[c.left]?.name, n: c.bag[c.left] || 0 } : null,
       faction: f ? { id: f.factionId, name: f.name, color: f.color || null } : null,
       bonus: d.bonus,
       mustChooseFaction: this.mustChooseFaction(c),
       money: c.money, medkits: this.inv.drinkCount(c), ammo: this.inv.ammoCount(c, w), clip: c.clip,
       kills: c.kills,
-      weapon: { id: w.id, name: w.name, range: w.range, clipMax: this.inv.clipMax(w) },
-      armor: armor.length ? { names: armor.map(a => a.name), def: this.inv.armorBase(c) } : null,
+      weapon: { id: w.id, name: w.name, range: w.range, clipMax: this.inv.clipMax(w), state: c.weaponState, maxState: w.durability },
+      clothes: armor.length ? { names: armor.map(a => a.name), def: d.armorBase } : null,
       bag: this.inv.bagList(c).map(({ item, n }) => ({ id: item.id, name: item.name, kind: item.kind, n })),
       quest: this.quests.summary(c),
       location: { ...c.location }
@@ -126,9 +161,14 @@ export class CharacterSystem {
     }
     rows.push(
       ['Оружие', `${s.weapon.name} (дальн. ${s.weapon.range})`],
-      ['Одежда', s.armor ? `${s.armor.names.join(', ')} (броня ${s.armor.def})` : '—'],
+      ['Левая рука', s.left ? `${s.left.name}${s.left.n > 1 ? ' ×' + s.left.n : ''}` : '—'],
+      ['Одежда', s.clothes ? `${s.clothes.names.join(', ')}` : '—'],
+      ['Броня (сумма)', s.armor],
+      ['Вес', `${(s.weight / 1000).toFixed(1)} / ${(s.maxWeight / 1000).toFixed(1)} кг`],
       ['Деньги', s.money + ' 💰'],
       ['Рюкзак', s.bag.length ? s.bag.map(b => `${b.name}${b.n > 1 ? ' ×' + b.n : ''}`).join(', ') : 'пусто'],
+      ['Состояния', Object.entries(s.effects).filter(([, v]) => v > 0).map(([k, v]) => ({ drunk: 'опьянение', stun: 'оглушение', bleed: 'кровотечение', blind: 'слепота' }[k] + ' ' + v)).join(', ') || '—'],
+      ['Шок после смерти', s.shock ? 'да (ОД и броня −⅓)' : '—'],
       ['Убито тварей', s.kills]
     );
     return { rows, quest: s.quest };

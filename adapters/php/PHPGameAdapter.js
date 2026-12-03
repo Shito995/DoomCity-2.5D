@@ -26,13 +26,20 @@ export const PHP_ACTIONS = {
   startCombat: 'combat.start',
   getCombat: 'combat.get',
   combatSelectTarget: 'combat.target',
-  combatMove: 'combat.move',            // ba=52 (шаг по карте боя, ba2 = 0/90/180/270)
+  combatMove: 'combat.move',            // ba=52 (шаг по карте боя, угол в градусах — php_game payload.angle)
   combatApproach: 'combat.approach',    // ba=50 [+]
   combatRetreat: 'combat.retreat',      // ba=51 [−]
   combatCancelLast: 'combat.cancel',    // ba=1  «Отменить последнее»
   combatRandomTarget: 'combat.random',  // ba=8  «Выбрать случайного противника»
-  combatAttack: 'combat.attack',        // ba=100 / ba=101 (атака 1 / 2), ba2 = предмет
+  combatAttack: 'combat.attack',        // ba=100 / ba=101 (атака 1 / 2), рука и цель
   combatReload: 'combat.reload',        // ba=14 «Зарядить»
+  combatUnload: 'combat.unload',        // ba=15 «Разрядить»
+  combatEquip: 'combat.equip',          // ba=11 «Взять в руку»
+  combatRemove: 'combat.remove',        // ba=12/13 «Убрать»
+  combatPerk: 'combat.perk',            // ba=200 «Применить умение»
+  labInfo: 'lab.info',                  // режим тестирования боя (на сервере может быть выключен)
+  labStartCombat: 'lab.start',
+  labSimulate: 'lab.simulate',
   combatUseMedkit: 'combat.medkit',     // ba=100 с предметом skill_id=6 (лечение)
   combatWait: 'combat.wait',            // ba=30 «Ждать (10 ОД)»
   combatEndTurn: 'combat.endTurn',      // ba=2  «Закончить ход»
