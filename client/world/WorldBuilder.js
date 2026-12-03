@@ -1,0 +1,152 @@
+import * as THREE from 'three';
+import { tex } from '../engine/textures.js';
+import { chunkOrigin } from '../../core/world/ChunkCoords.js';
+
+// Строит 3D-группу чанка из ДАННЫХ чанка (data/chunks или ответ сервера).
+// Размеры препятствий для логики берутся из тех же данных, а не из этих мешей.
+const M = (o) => new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.9, metalness: 0 }, o));
+const rnd = (a, b) => a + Math.random() * (b - a);
+const pick = (a) => a[(Math.random() * a.length) | 0];
+
+function makeSign(text, w = 6) {
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 96; const c = cv.getContext('2d');
+  c.fillStyle = 'rgba(22,14,9,.9)'; c.fillRect(0, 0, 512, 96); c.strokeStyle = '#d0903a'; c.lineWidth = 5; c.strokeRect(4, 4, 504, 88);
+  c.fillStyle = '#f3c776'; c.font = 'bold 38px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, 256, 50);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), fog: false }));
+  s.scale.set(w, w * 96 / 512, 1);
+  return s;
+}
+
+export function buildChunk(def) {
+  const o = chunkOrigin(def.cx, def.cy);
+  const group = new THREE.Group();
+  group.position.set(o.x, 0, o.z);
+  group.name = 'chunk_' + def.cx + '_' + def.cy;
+  const out = { group, clickable: [], occluders: [], doors: [], fires: [] };
+
+  const plane = (p, y) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(p.w, p.d), M({ map: tex(p.tex, p.rx, p.ry) }));
+    m.rotation.x = -Math.PI / 2; m.position.set(p.x, p.y ?? y, p.z); m.receiveShadow = true; group.add(m); return m;
+  };
+  for (const g of def.grounds || []) plane(g, 0);
+  for (const r of def.roads || []) plane(r, 0.02);
+
+  if (def.dashes) {
+    const dash = M({ color: 0xb89a3a });
+    const { rows, skipX, x0, x1 } = def.dashes;
+    for (let x = x0; x < x1; x += 4) {
+      if (skipX.some(s => Math.abs(x - s) < 4)) continue;
+      for (const z of rows) {
+        if (Math.random() < 0.25) continue;
+        const d = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.18), dash);
+        d.rotation.x = -Math.PI / 2; d.position.set(x, 0.03, z); group.add(d);
+      }
+    }
+  }
+
+  for (const b of def.buildings || []) makeBuilding(b, group, out, o);
+  for (const p of def.props || []) makeProp(p, group, out);
+  for (const d of def.decor || []) {
+    if (d.type === 'gateBar') {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(d.w, 0.4, 0.4), M({ map: tex('tex_rust', 2, 1) }));
+      bar.position.set(d.x, d.y, d.z); bar.castShadow = true; group.add(bar);
+    }
+  }
+  for (const s of def.signs || []) { const sp = makeSign(s.text, s.w); sp.position.set(s.x, s.y, s.z); group.add(sp); }
+  return out;
+}
+
+function makeBuilding(b, group, out, origin) {
+  const r = (v) => Math.max(1, Math.round(v / 4));
+  const opt = { roughness: 0.95, transparent: true };
+  const sx = M({ map: tex(b.tex, r(b.d), r(b.h)), ...opt });
+  const sz = M({ map: tex(b.tex, r(b.w), r(b.h)), ...opt });
+  const rf = M({ map: tex('tex_roof', r(b.w), r(b.d)), ...opt });
+  const m = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h, b.d), [sx, sx, rf, rf, sz, sz]);
+  m.position.set(b.x, b.h / 2, b.z); m.castShadow = m.receiveShadow = true; group.add(m);
+  m.userData.mats = [sx, sz, rf];
+  if (b.h > 3) out.occluders.push(m);
+  if (b.ruined) {
+    for (let i = 0; i < 4; i++) {
+      const cw = b.w * rnd(0.2, 0.45), cd = b.d * rnd(0.2, 0.45), ch = rnd(1, 3.2);
+      const cm = new THREE.Mesh(new THREE.BoxGeometry(cw, ch, cd), [sx, sx, rf, rf, sz, sz]);
+      cm.position.set(rnd(-b.w / 2 + cw / 2, b.w / 2 - cw / 2), b.h / 2 + ch / 2, rnd(-b.d / 2 + cd / 2, b.d / 2 - cd / 2));
+      cm.castShadow = true; m.add(cm);
+    }
+    for (let i = 0; i < 5; i++) {
+      const s = rnd(0.3, 0.9); const rb = new THREE.Mesh(new THREE.BoxGeometry(s, s * 0.6, s), M({ color: 0x6a645c }));
+      const side = Math.random() < 0.5;
+      rb.position.set(b.x + (side ? rnd(-b.w / 2, b.w / 2) : (Math.random() < 0.5 ? -1 : 1) * (b.w / 2 + 0.5)), s * 0.3, b.z + (side ? (Math.random() < 0.5 ? -1 : 1) * (b.d / 2 + 0.5) : rnd(-b.d / 2, b.d / 2)));
+      rb.rotation.y = Math.random() * 3; rb.castShadow = true; group.add(rb);
+    }
+  }
+  if (b.buildingId) {
+    const door = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.6, 0.2), M({ map: tex('tex_wood', 1, 1) }));
+    door.position.set(b.door.x, 1.3, b.z + b.d / 2 + 0.05); group.add(door);
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), M({ color: 0xffc070, emissive: 0xffa040, emissiveIntensity: 2 }));
+    lamp.position.set(b.door.x, 2.95, b.z + b.d / 2 + 0.3); group.add(lamp);
+    const pl = new THREE.PointLight(0xffa050, 1.3, 10, 1.6); pl.position.set(b.door.x, 2.8, b.z + b.d / 2 + 1); group.add(pl);
+    const s = makeSign(b.name, 6.5); s.position.set(b.x, b.h + 1.1, b.z + b.d / 2); group.add(s);
+    const doorWorld = { buildingId: b.buildingId, name: b.name, x: origin.x + b.door.x, z: origin.z + b.door.z };
+    m.userData.door = doorWorld;
+    out.clickable.push(m);
+    out.doors.push(doorWorld);
+  }
+}
+
+function makeProp(p, group, out) {
+  switch (p.type) {
+    case 'car': {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(2, 0.75, 4.2), M({ map: tex('tex_rust', 1, 2), color: 0x8a6a5a })); body.position.y = 0.55;
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.65, 2), M({ color: 0x1e1612 })); cab.position.set(0, 1.25, -0.2);
+      for (const [wx, wz] of [[-1, 1.3], [1, 1.3], [-1, -1.3], [1, -1.3]]) {
+        if (Math.random() >= 0.6) continue;
+        const w = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.25, 10), M({ color: 0x111111 })); w.rotation.z = Math.PI / 2; w.position.set(wx, 0.25, wz); g.add(w);
+      }
+      g.add(body, cab); g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      g.position.set(p.x, 0, p.z); g.rotation.y = p.rot || 0; group.add(g);
+      break;
+    }
+    case 'barrel': {
+      const b = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 1.05, 12), M({ map: tex('tex_rust', 1, 1) }));
+      b.position.set(p.x, 0.52, p.z); b.castShadow = true; group.add(b);
+      if (p.fire) {
+        const fl = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.9, 8), M({ color: 0xffa030, emissive: 0xff6010, emissiveIntensity: 2.2, transparent: true, opacity: 0.9 }));
+        fl.position.set(p.x, 1.45, p.z); group.add(fl);
+        const pl = new THREE.PointLight(0xff7a2a, 2, 12, 1.5); pl.position.set(p.x, 2, p.z); group.add(pl);
+        out.fires.push({ fl, pl, ph: Math.random() * 9 });
+      }
+      break;
+    }
+    case 'lamp': {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 4.6, 6), M({ color: 0x2a2a2a, metalness: 0.4 }));
+      pole.position.set(p.x, 2.3, p.z); pole.castShadow = true; group.add(pole);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 1), M({ color: 0x2a2a2a })); arm.position.set(p.x, 4.5, p.z + 0.45); group.add(arm);
+      const on = Math.random() < 0.6;
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), M({ color: on ? 0xffd590 : 0x444444, emissive: on ? 0xffb050 : 0, emissiveIntensity: 1.6 }));
+      bulb.position.set(p.x, 4.38, p.z + 0.9); group.add(bulb);
+      break;
+    }
+    case 'tree': {
+      const mat = M({ color: 0x2e2218 }); const g = new THREE.Group();
+      const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.3, 3.4, 6), mat); tr.position.y = 1.7; g.add(tr);
+      for (let i = 0; i < 4; i++) { const br = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.1, 1.6, 5), mat); br.position.set(0, rnd(2, 3.2), 0); br.rotation.set(rnd(0.5, 1.1), Math.random() * 6, 0); br.translateY(0.7); g.add(br); }
+      g.traverse(o => { if (o.isMesh) o.castShadow = true; }); g.position.set(p.x, 0, p.z); group.add(g);
+      break;
+    }
+    case 'rock': {
+      const r = new THREE.Mesh(new THREE.DodecahedronGeometry(p.s, 0), M({ color: pick([0x5d5248, 0x4a423a, 0x6b5f52]) }));
+      r.scale.y = 0.65; r.position.set(p.x, p.s * 0.3, p.z); r.rotation.set(Math.random(), Math.random() * 6, 0); r.castShadow = r.receiveShadow = true; group.add(r);
+      break;
+    }
+  }
+}
+
+export function disposeGroup(group) {
+  group.traverse(o => {
+    if (o.geometry) o.geometry.dispose();
+    const mats = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+    for (const m of mats) { m.map?.dispose(); m.dispose(); }
+  });
+}

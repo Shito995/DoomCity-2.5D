@@ -1,0 +1,122 @@
+import { RenderEngine } from './engine/RenderEngine.js';
+import { Input } from './engine/Input.js';
+import { preloadTextures } from './engine/textures.js';
+import { ChunkManager } from './world/ChunkManager.js';
+import { Ambient } from './world/Ambient.js';
+import { PlayerController } from './characters/PlayerController.js';
+import { MonsterView } from './characters/MonsterView.js';
+import { CombatController } from './combat/CombatController.js';
+import { Hud } from './ui/Hud.js';
+import { Modal, button } from './ui/Modal.js';
+import { BuildingUI } from './ui/BuildingUI.js';
+import { CharacterUI } from './ui/CharacterUI.js';
+import { DebugPanel } from './ui/DebugPanel.js';
+import { toast } from './ui/Toast.js';
+import { CLIENT_CONFIG } from './config.js';
+
+const $ = (id) => document.getElementById(id);
+
+// GameClient — собирает графический клиент из модулей. Вся игровая логика — за GameAPI.
+export class GameClient {
+  constructor({ api, debug = false }) {
+    this.api = api;
+    this.debugEnabled = debug;
+  }
+
+  async start() {
+    const api = this.api;
+    await preloadTextures();
+    const render = this.render = new RenderEngine(document.body);
+    const hud = this.hud = new Hud();
+    const modal = this.modal = new Modal();
+    new DebugPanel(api, { enabled: this.debugEnabled });
+    api.on('player', (p) => { hud.update(p); this.player?.setWeapon(p.weapon.id); });
+
+    this.monsters = new MonsterView({ render, world: null });
+    const world = this.world = new ChunkManager({ api, render, monsters: this.monsters });
+    this.monsters.world = world;
+    const input = this.input = new Input(render.renderer.domElement, {
+      onTap: (x, y) => this.onTap(x, y),
+      onZoom: (f) => { if (!this.combat.active) render.zoomBy(f, CLIENT_CONFIG.zoomMin, CLIENT_CONFIG.zoomMax); }
+    });
+    const player = this.player = new PlayerController({ render, world, api, input });
+    this.ambient = new Ambient({ render, world });
+    const ui = {
+      toast,
+      setExploreUi: (on) => { hud.setVisible(on); if (!on) $('actionBtn').style.display = 'none'; }
+    };
+    this.combat = new CombatController({ api, render, monsters: this.monsters, player, ui });
+    this.combat.onEnd = (result, info) => this.onCombatEnd(result, info);
+    this.buildings = new BuildingUI({ api, modal, toast });
+    this.character = new CharacterUI({ api, modal, toast });
+
+    const init = await api.init();
+    if (!init.ok) { toast(init.error.message); return; }
+    const loc = init.data.location;
+    player.teleport(loc.x, loc.z);
+    player.setWeapon(api.player.weapon.id);
+    render.setFocus(player.position, true);
+    render.setOcclusionTarget(player.mesh);
+    await world.update(loc.x, loc.z);
+
+    player.onArriveDoor = (d) => this.buildings.open(d.buildingId);
+    player.onChunkChange = (c) => {
+      world.update(player.position.x, player.position.z);
+      api.reportPosition(+player.position.x.toFixed(2), +player.position.z.toFixed(2));
+    };
+    $('actionBtn').onclick = () => { if (player.nearDoor) this.buildings.open(player.nearDoor.buildingId); };
+    $('bChar').onclick = () => { if (!this.combat.active) this.character.open(); };
+
+    let pollT = 0;
+    render.onUpdate((dt, t) => {
+      const exploring = !this.combat.active && !modal.isOpen;
+      player.enabled = exploring;
+      player.update(dt);
+      if (exploring) {
+        const def = world.defAt(player.position.x, player.position.z);
+        this.monsters.update(dt, player.position, !!def && !def.safe, (id) => this.combat.start(id));
+        pollT += dt;
+        if (pollT > CLIENT_CONFIG.monsterPollMs / 1000) { pollT = 0; world.refreshMonsters(); }
+        render.setFocus(player.position);
+      }
+      this.combat.update(dt);
+      this.ambient.update(dt, t, player.position);
+      const btn = $('actionBtn');
+      if (exploring && player.nearDoor) { btn.style.display = 'block'; btn.textContent = '🚪 Войти: ' + player.nearDoor.name; }
+      else btn.style.display = 'none';
+      const def = world.defAt(player.position.x, player.position.z);
+      hud.setLocation(def ? (def.safe ? '🏚 ' + def.name : '☠ ' + def.name + ' — опасно') : '');
+    });
+    render.start();
+    this.showIntro();
+  }
+
+  onTap(x, y) {
+    if (this.combat.active) { this.combat.tap(x, y); return; }
+    if (this.modal.isOpen) return;
+    const R = this.render, P = this.player;
+    const mons = [...this.monsters.items.values()].map(it => it.mesh);
+    const mh = R.pick(x, y, mons, true);
+    if (mh) { let o = mh.object; while (o.parent && !mons.includes(o)) o = o.parent; P.goTo(o.position); this.ambient.showMarker(o.position); return; }
+    const bh = R.pick(x, y, this.world.clickable, false);
+    if (bh) { const d = bh.object.userData.door; P.goTo(d, d); this.ambient.showMarker(d); return; }
+    const grounds = [...this.world.loaded.values()].map(c => c.group);
+    const g = R.pick(x, y, grounds, true);
+    if (g) { P.goTo(g.point); this.ambient.showMarker(g.point); }
+  }
+
+  onCombatEnd(result, { defeat }) {
+    if (result === 'lose' && defeat) {
+      this.modal.show(`<h2>💀 Вас вырубили</h2><p>Очнулись вы уже в баре. Кто-то притащил вас с Пустоши... и заодно облегчил карманы.</p><p>Потеряно: <b>${defeat.moneyLost} 💰</b>. Здоровье: ${defeat.hp}.</p>` + button('close', 'Встать и идти дальше'));
+    }
+    this.world.update(this.player.position.x, this.player.position.z);
+  }
+
+  showIntro() {
+    this.modal.show(`<h2>☠ ГОРОД БЕЗ НАДЕЖД ☠</h2><p><b>Тест 2.5D-графики.</b> Режим: <b>${this.api.adapterName === 'php' ? 'сервер PHP' : 'локальный (боты)'}</b>.</p>
+      <p>👆 <b>Нажми на землю</b> — персонаж пойдёт туда. Нажми на здание или врага — пойдёт к нему. Два пальца — приблизить/отдалить. На ПК: WASD и колесо мыши.</p>
+      <p>🍺 В <b>баре</b> можно подлечиться и взять работу. 🛒 В <b>лавке</b> — оружие, броня, патроны и аптечки.</p>
+      <p>☠ Ворота на севере ведут в <b>Пустошь</b>. Бой пошаговый по клеткам: у тебя есть <b>очки действий (ОД)</b> на ход — трать их на шаги, удары, выстрелы и аптечки, потом жми «Закончить ход».</p>
+      <p>🐞 — режим отладки: журнал запросов и расчётов формул.</p>` + button('close', '▶ Начать'));
+  }
+}

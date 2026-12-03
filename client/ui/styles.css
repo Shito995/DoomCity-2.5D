@@ -1,0 +1,69 @@
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{width:100%;height:100%;overflow:hidden;background:#000;font-family:'Segoe UI',Roboto,Arial,sans-serif;color:#e8dcc8;touch-action:none}
+canvas{display:block}
+#hud{position:fixed;top:8px;left:8px;background:rgba(22,15,10,.82);border:1px solid #6b4a2a;border-radius:10px;padding:8px 10px;width:190px;font-size:13px;pointer-events:none;z-index:5}
+#hud .name{font-weight:700;color:#f0c070;margin-bottom:4px}
+#hud .row{display:flex;justify-content:space-between;margin-top:3px}
+.bar{height:9px;background:#2a1f18;border-radius:5px;overflow:hidden;margin:2px 0;border:1px solid #000}
+.bar>i{display:block;height:100%;background:linear-gradient(#e44,#821);width:100%;transition:width .25s}
+#xpbar>i{background:linear-gradient(#ec4,#a72)}
+#hLoc{margin-top:5px;color:#c9a27a;font-size:12px}
+#topbtns{position:fixed;top:8px;right:8px;display:flex;gap:6px;z-index:16}
+.btn{background:linear-gradient(#5d3f22,#3a2614);border:1px solid #a9783f;color:#f3dcb0;border-radius:9px;padding:10px 14px;font-size:15px;font-weight:600;cursor:pointer;font-family:inherit}
+.btn:active{transform:scale(.96)}
+.btn:disabled{opacity:.4}
+#actionBtn{position:fixed;bottom:28px;left:50%;transform:translateX(-50%);display:none;font-size:17px;padding:14px 24px;z-index:5;box-shadow:0 0 18px rgba(240,160,60,.45)}
+#toast{position:fixed;top:12px;left:50%;transform:translateX(-50%);background:rgba(25,16,10,.92);border:1px solid #a9783f;border-radius:8px;padding:8px 14px;font-size:14px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:20;max-width:80vw;text-align:center}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;z-index:15}
+.panel{background:linear-gradient(#271b12,#160f0a);border:2px solid #8a5e30;border-radius:14px;width:min(94vw,470px);max-height:88vh;overflow:auto;padding:16px;box-shadow:0 10px 40px #000}
+.panel h2{color:#f0c070;font-size:19px;margin-bottom:10px;text-align:center}
+.panel p{font-size:14px;line-height:1.45;margin:6px 0;color:#d9c8ad}
+.npc{display:flex;gap:10px;align-items:flex-start;margin-bottom:12px}
+.pt{width:72px;height:72px;flex:none;border:2px solid #8a5e30;border-radius:10px;background:#0e0a07;display:flex;align-items:center;justify-content:center;font-size:42px;overflow:hidden}
+.pt img{width:100%;height:100%;object-fit:cover}
+.say{font-size:14px;line-height:1.45;font-style:italic;color:#e9d7b5;background:rgba(0,0,0,.3);border-radius:8px;padding:8px}
+.panel .btn{display:block;width:100%;margin:7px 0;text-align:left}
+.quest{font-size:14px;padding:8px;border:1px dashed #8a5e30;border-radius:8px;margin:7px 0;color:#e8c98f}
+.stat{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #3a2a1c;font-size:14px}
+/* ---------- бой ---------- */
+#battle{position:fixed;left:0;right:0;bottom:0;display:none;z-index:9;background:linear-gradient(rgba(10,6,4,0),rgba(14,9,6,.96) 10%);padding:20px 8px calc(8px + env(safe-area-inset-bottom))}
+.bwrap{max-width:540px;margin:0 auto}
+.brow{display:flex;justify-content:space-between;font-size:14px;color:#f0c070;margin-bottom:4px}
+.brow2{display:flex;gap:8px}
+.bstat{flex:1;font-size:12.5px}
+.bar.ap>i{background:linear-gradient(#5ad,#257)}
+#bEnemies{margin:5px 0}
+.eu{display:flex;align-items:center;gap:6px;padding:3px 6px;margin:3px 0;background:rgba(0,0,0,.4);border:1px solid #4a3420;border-radius:8px;font-size:13px;cursor:pointer}
+.eu.sel{border-color:#f04030;background:rgba(120,20,10,.35)}
+.eu.dead{opacity:.4}
+.ep{width:26px;height:26px;display:flex;align-items:center;justify-content:center;font-size:18px;overflow:hidden;border-radius:5px}
+.ep img{width:100%;height:100%;object-fit:cover}
+.en{flex:1;color:#f0c070;font-weight:600}
+.eh{color:#8e8;min-width:62px}
+.ed{color:#bbb;font-size:12px;min-width:46px;text-align:right}
+#bWpn{font-size:13px;color:#d9c8ad;margin:4px 0}
+#bAtks{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+#bAtks .btn{padding:10px 6px;font-size:13.5px;text-align:center}
+.btn.atk{background:linear-gradient(#a03a20,#5a1d10);border-color:#f08050}
+.btn em{font-style:normal;color:#fff;background:#a01818;padding:1px 4px;border-radius:4px;font-size:11px}
+.bact{display:flex;gap:5px;margin-top:5px}
+.bact .btn{flex:1;padding:10px 4px;font-size:13px}
+.bhint{font-size:11.5px;color:#a89070;text-align:center;margin-top:4px}
+#blog{margin-top:5px;font-size:12px;line-height:1.35;height:52px;overflow:hidden;color:#d9c8ad}
+#blog div:first-child{color:#fff}
+.ft{position:fixed;font-weight:900;font-size:22px;pointer-events:none;z-index:12;transform:translate(-50%,-50%);text-shadow:0 2px 4px #000;animation:ft 1s ease-out forwards}
+@keyframes ft{from{opacity:1;margin-top:0}to{opacity:0;margin-top:-60px}}
+/* ---------- отладка ---------- */
+#debug{position:fixed;top:56px;right:8px;width:min(96vw,430px);max-height:calc(100vh - 70px);display:none;flex-direction:column;background:rgba(8,10,12,.94);border:1px solid #3a6;border-radius:10px;z-index:30;font:12px/1.35 Consolas,monospace;color:#cfe;user-select:text;-webkit-user-select:text}
+#debug header{display:flex;justify-content:space-between;align-items:center;padding:6px 8px;border-bottom:1px solid #264;color:#8f8}
+#debug header button{background:none;border:none;color:#8f8;font-size:16px;cursor:pointer}
+#debugLog{overflow:auto;padding:4px 8px;touch-action:pan-y}
+#debug details{border-bottom:1px solid #1d2b22;padding:3px 0}
+#debug summary{cursor:pointer}
+#debug summary i{color:#789}
+#debug .ok{color:#6f6}
+#debug .err{color:#f77}
+#debug .dev{color:#9ab;word-break:break-all}
+#debug table{width:100%;border-collapse:collapse;margin-top:3px}
+#debug td{border-top:1px solid #1d2b22;padding:2px 3px;vertical-align:top;word-break:break-all}
+#debug td:first-child{color:#fd8;white-space:nowrap}

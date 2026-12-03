@@ -1,0 +1,181 @@
+import * as THREE from 'three';
+
+// RenderEngine — только графика: сцена, камера, свет, анимации, эффекты.
+// Ничего не знает о правилах игры. Длительность анимаций не влияет на результаты.
+export class RenderEngine {
+  constructor(container = document.body) {
+    const r = this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    r.setSize(innerWidth, innerHeight);
+    r.shadowMap.enabled = true;
+    r.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.prepend(r.domElement);
+
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x2b211c);
+    this.scene.fog = new THREE.Fog(0x2b211c, 30, 72);
+    this.camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 200);
+    this.scene.add(new THREE.HemisphereLight(0x8a8fb8, 0x3a2a20, 0.62));
+    const sun = this.sun = new THREE.DirectionalLight(0xffa868, 0.95);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
+    Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 90 });
+    sun.shadow.bias = -0.0006;
+    this.scene.add(sun, sun.target);
+
+    this.camOff = new THREE.Vector3(12, 17, 12);
+    this.camLook = new THREE.Vector3();
+    this.focus = new THREE.Vector3();
+    this.zoom = 1;
+    this.zoomCur = 1;
+    this.zoomOverride = null; // функция или число (бой)
+    this.viewShift = false;
+    this.occlusionTarget = null;
+    this.occluders = new Set();
+    this.anims = [];
+    this.updaters = [];
+    this.ray = new THREE.Raycaster();
+    this.occRay = new THREE.Raycaster();
+    this.v2 = new THREE.Vector2();
+    this.time = 0;
+    this._last = performance.now();
+    addEventListener('resize', () => this.resize());
+
+    this.shotFx = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffe080 }));
+    this.shotFx.visible = false;
+    this.scene.add(this.shotFx);
+  }
+
+  onUpdate(fn) { this.updaters.push(fn); }
+
+  start() {
+    const loop = (now) => {
+      requestAnimationFrame(loop);
+      const dt = Math.min(0.05, (now - this._last) / 1000);
+      this._last = now;
+      this.time += dt;
+      for (const u of this.updaters) u(dt, this.time);
+      this._runAnims(dt);
+      this._updateCamera(dt);
+      this.renderer.render(this.scene, this.camera);
+    };
+    requestAnimationFrame(loop);
+  }
+
+  // Анимация на dur секунд: fn(k), k от 0 до 1. Возвращает Promise.
+  tween(dur, fn) {
+    return new Promise(res => this.anims.push({ t: 0, dur, fn, done: res }));
+  }
+
+  _runAnims(dt) {
+    for (let i = this.anims.length - 1; i >= 0; i--) {
+      const a = this.anims[i];
+      a.t += dt;
+      const k = Math.min(1, a.t / a.dur);
+      a.fn(k);
+      if (k >= 1) { this.anims.splice(i, 1); a.done?.(); }
+    }
+  }
+
+  setFocus(v, snap = false) { this.focus.set(v.x, 0, v.z); if (snap) this.camLook.copy(this.focus); }
+  zoomBy(f, min, max) { this.zoom = Math.min(max, Math.max(min, this.zoom * f)); }
+  setZoomOverride(z) { this.zoomOverride = z; }
+  setViewShift(on) { if (this.viewShift !== on) { this.viewShift = on; this.applyView(); } }
+  setOcclusionTarget(obj) { this.occlusionTarget = obj; }
+  addOccluder(m) { this.occluders.add(m); }
+  removeOccluder(m) { this.occluders.delete(m); }
+
+  resize() {
+    this.renderer.setSize(innerWidth, innerHeight);
+    this.applyView();
+  }
+
+  applyView() {
+    const c = this.camera;
+    c.aspect = innerWidth / innerHeight;
+    if (this.viewShift) c.setViewOffset(innerWidth, innerHeight, 0, innerHeight * 0.24, innerWidth, innerHeight);
+    else c.clearViewOffset();
+    c.updateProjectionMatrix();
+  }
+
+  _updateCamera(dt) {
+    this.camLook.lerp(this.focus, 1 - Math.pow(0.002, dt));
+    const zt = typeof this.zoomOverride === 'function' ? this.zoomOverride() : (this.zoomOverride ?? this.zoom);
+    this.zoomCur += (zt - this.zoomCur) * Math.min(1, dt * 4);
+    this.camera.position.copy(this.camLook).addScaledVector(this.camOff, this.zoomCur);
+    this.camera.lookAt(this.camLook.x, this.camLook.y + 1, this.camLook.z);
+    this.sun.position.set(this.camLook.x - 18, 28, this.camLook.z + 8);
+    this.sun.target.position.copy(this.camLook);
+    this._fadeOccluders(dt);
+  }
+
+  // Дома, закрывающие персонажа, становятся полупрозрачными.
+  _fadeOccluders(dt) {
+    const tgt = this.occlusionTarget;
+    if (!tgt) return;
+    const head = tgt.position.clone(); head.y = 1.2;
+    const dir = head.clone().sub(this.camera.position);
+    const dist = dir.length();
+    dir.normalize();
+    this.occRay.set(this.camera.position, dir);
+    this.occRay.far = dist;
+    const list = [...this.occluders];
+    const hits = new Set(this.occRay.intersectObjects(list, true).map(h => { let o = h.object; while (!o.userData.mats && o.parent) o = o.parent; return o; }));
+    for (const o of list) {
+      const t = hits.has(o) ? 0.28 : 1;
+      for (const m of o.userData.mats) m.opacity += (t - m.opacity) * Math.min(1, dt * 8);
+    }
+  }
+
+  pick(x, y, objects, recursive = true) {
+    this.v2.set(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1);
+    this.ray.setFromCamera(this.v2, this.camera);
+    return this.ray.intersectObjects(objects, recursive)[0] || null;
+  }
+
+  toScreen(pos, yOffset = 0) {
+    const v = new THREE.Vector3(pos.x, pos.y + yOffset, pos.z).project(this.camera);
+    return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight };
+  }
+
+  // ---------- эффекты ----------
+  floatText(obj, text, color) {
+    const p = this.toScreen(obj.position, 2.4);
+    const el = document.createElement('div');
+    el.className = 'ft';
+    el.textContent = text;
+    el.style.color = color;
+    el.style.left = p.x + 'px';
+    el.style.top = p.y + 'px';
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 1000);
+  }
+
+  flash(obj) {
+    obj.traverse(m => {
+      if (m.isMesh && m.material.emissive) {
+        const mt = m.material;
+        if (mt.userData.em === undefined) mt.userData.em = mt.emissive.getHex();
+        mt.emissive.setHex(0xaa0000);
+      }
+    });
+    setTimeout(() => obj.traverse(m => { if (m.isMesh && m.material.userData?.em !== undefined) m.material.emissive.setHex(m.material.userData.em); }), 160);
+  }
+
+  lunge(a, b) {
+    const from = a.position.clone();
+    const dir = new THREE.Vector3().subVectors(b.position, a.position); dir.y = 0; dir.normalize();
+    const arm = a.userData.aR;
+    return this.tween(0.32, k => {
+      a.position.copy(from).addScaledVector(dir, Math.sin(k * Math.PI) * 0.6);
+      if (arm) arm.rotation.x = -Math.sin(k * Math.PI) * 1.8;
+    });
+  }
+
+  shot(a, b) {
+    const from = a.position.clone(); from.y = 1.3;
+    const to = b.position.clone(); to.y = 1.1;
+    this.shotFx.visible = true;
+    return this.tween(0.16, k => this.shotFx.position.lerpVectors(from, to, k)).then(() => { this.shotFx.visible = false; });
+  }
+}

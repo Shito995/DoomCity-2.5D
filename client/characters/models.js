@@ -1,0 +1,90 @@
+import * as THREE from 'three';
+import { monsterVisual } from './visuals.js';
+
+// Процедурные low-poly модели. Позже их можно заменить GLB-моделями из assets/models/.
+const M = (o) => new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.9, metalness: 0 }, o));
+
+export function makeHuman(c) {
+  const g = new THREE.Group();
+  const mJ = M({ color: c.jacket }), mP = M({ color: c.pants }), mS = M({ color: c.skin }), mH = M({ color: c.hair }), mB = M({ color: 0x24180f });
+  const add = (geo, mat, x, y, z, par = g) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; par.add(m); return m; };
+  add(new THREE.BoxGeometry(0.62, 0.78, 0.36), mJ, 0, 1.17, 0);
+  add(new THREE.BoxGeometry(0.4, 0.42, 0.4), mS, 0, 1.8, 0);
+  add(new THREE.BoxGeometry(0.44, 0.14, 0.44), mH, 0, 2.05, 0);
+  if (c.mask) {
+    add(new THREE.BoxGeometry(0.42, 0.24, 0.06), M({ color: 0x111111 }), 0, 1.76, 0.21);
+    for (const x of [-0.1, 0.1]) add(new THREE.BoxGeometry(0.08, 0.05, 0.02), M({ color: 0xff3010, emissive: 0xff2000, emissiveIntensity: 2 }), x, 1.84, 0.245);
+  } else {
+    for (const x of [-0.09, 0.09]) add(new THREE.BoxGeometry(0.07, 0.07, 0.02), M({ color: 0x111111 }), x, 1.84, 0.205);
+  }
+  const hip = (x) => { const h = new THREE.Group(); h.position.set(x, 0.78, 0); g.add(h); add(new THREE.BoxGeometry(0.24, 0.78, 0.28), mP, 0, -0.39, 0, h); add(new THREE.BoxGeometry(0.26, 0.16, 0.36), mB, 0, -0.72, 0.04, h); return h; };
+  const sh = (x) => { const s = new THREE.Group(); s.position.set(x, 1.5, 0); g.add(s); add(new THREE.BoxGeometry(0.18, 0.72, 0.2), mJ, 0, -0.33, 0, s); add(new THREE.BoxGeometry(0.16, 0.15, 0.16), mS, 0, -0.74, 0, s); return s; };
+  const lL = hip(-0.16), lR = hip(0.16), aL = sh(-0.42), aR = sh(0.42);
+  if (c.pack) add(new THREE.BoxGeometry(0.46, 0.52, 0.22), M({ color: c.pack }), 0, 1.2, -0.3);
+  if (c.spikes) for (const x of [-0.36, 0.36]) add(new THREE.ConeGeometry(0.1, 0.3, 6), M({ color: 0x999999, metalness: 0.7 }), x, 1.68, 0);
+  g.userData = { kind: 'human', lL, lR, aL, aR };
+  return g;
+}
+
+export function makeRat() {
+  const g = new THREE.Group(); const m = M({ color: 0x5b4a3c }), pk = M({ color: 0xb07a70 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.5, 1.1), m); body.position.y = 0.38; g.add(body);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.36, 0.5), m); head.position.set(0, 0.45, 0.75); g.add(head);
+  for (const x of [-0.14, 0.14]) {
+    const e = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 4), M({ color: 0xff2000, emissive: 0xff2000, emissiveIntensity: 2 })); e.position.set(x, 0.55, 1); g.add(e);
+    const ear = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.05), pk); ear.position.set(x * 1.3, 0.7, 0.65); g.add(ear);
+  }
+  const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.06, 1.1, 5), pk); tail.rotation.x = Math.PI / 2.3; tail.position.set(0, 0.3, -1); g.add(tail);
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  g.userData = { kind: 'rat', body };
+  return g;
+}
+
+export function makeDog() {
+  const g = new THREE.Group(); const m = M({ color: 0x4a3b2e });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.55, 1.3), m); body.position.y = 0.8; g.add(body);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.5), m); head.position.set(0, 1.05, 0.82); g.add(head);
+  const snout = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.2, 0.3), M({ color: 0x2a2018 })); snout.position.set(0, 0.95, 1.15); g.add(snout);
+  for (const x of [-0.12, 0.12]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 4), M({ color: 0xffcc00, emissive: 0xffaa00, emissiveIntensity: 2 })); e.position.set(x, 1.13, 1.08); g.add(e); }
+  const legs = [];
+  for (const [x, z] of [[-0.18, 0.5], [0.18, 0.5], [-0.18, -0.5], [0.18, -0.5]]) {
+    const p = new THREE.Group(); p.position.set(x, 0.6, z);
+    const l = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.6, 0.14), m); l.position.y = -0.3; l.castShadow = true; p.add(l); g.add(p); legs.push(p);
+  }
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.5), m); tail.position.set(0, 1, -0.8); tail.rotation.x = -0.5; g.add(tail);
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  g.userData = { kind: 'dog', legs };
+  return g;
+}
+
+export function animModel(m, moving, ph) {
+  const u = m.userData, s = moving ? Math.sin(ph) : 0, k = moving ? 1 : 0;
+  if (u.kind === 'human') { u.lL.rotation.x = s * 0.6; u.lR.rotation.x = -s * 0.6; u.aL.rotation.x = -s * 0.5; u.aR.rotation.x = s * 0.5 * k; }
+  else if (u.kind === 'dog') u.legs.forEach((l, i) => { l.rotation.x = (i % 3 === 0 ? s : -s) * 0.7; });
+  else if (u.kind === 'rat') u.body.position.y = 0.38 + Math.abs(s) * 0.06;
+}
+
+// Оружие в правой руке (только внешний вид).
+export function attachWeapon(model, weaponId) {
+  const arm = model.userData.aR;
+  if (!arm) return;
+  if (model.userData.wpn) { arm.remove(model.userData.wpn); model.userData.wpn = null; }
+  model.userData.wpnId = weaponId;
+  if (!weaponId || weaponId === 'fist') return;
+  let m;
+  if (weaponId === 'pipe') { m = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.1, 6), M({ color: 0x6a5a4a, metalness: 0.5 })); m.rotation.x = Math.PI / 2; m.position.set(0, -0.72, 0.35); }
+  else if (weaponId === 'machete') { m = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.9, 0.14), M({ color: 0xc0c0c0, metalness: 0.8, roughness: 0.3 })); m.rotation.x = Math.PI / 2; m.position.set(0, -0.72, 0.4); }
+  else { m = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.15, 1), M({ color: 0x2a2a2a, metalness: 0.6 })); m.position.set(0, -0.72, 0.35); }
+  m.castShadow = true;
+  arm.add(m);
+  model.userData.wpn = m;
+}
+
+export function makeMonsterModel(type) {
+  const v = monsterVisual(type);
+  let mesh;
+  if (v.model === 'human') { mesh = makeHuman(v.colors); if (v.weapon) attachWeapon(mesh, v.weapon); }
+  else if (v.model === 'dog') mesh = makeDog();
+  else mesh = makeRat();
+  return mesh;
+}

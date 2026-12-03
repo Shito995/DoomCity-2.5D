@@ -1,0 +1,30 @@
+import { esc } from './Modal.js';
+
+// Режим отладки: журнал вызовов API, входные параметры и результаты формул.
+// Включается кнопкой 🐞 или параметром ?debug=1 в адресе.
+export class DebugPanel {
+  constructor(api, { enabled = false } = {}) {
+    this.api = api;
+    this.root = document.getElementById('debug');
+    this.btn = document.getElementById('bDebug');
+    this.open = enabled;
+    this.btn.onclick = () => { this.open = !this.open; this.render(); };
+    document.getElementById('debugClose').onclick = () => { this.open = false; this.render(); };
+    api.on('call', () => { if (this.open) this.render(); });
+    this.render();
+  }
+
+  render() {
+    this.root.style.display = this.open ? 'flex' : 'none';
+    if (!this.open) return;
+    document.getElementById('debugInfo').textContent = `адаптер: ${this.api.adapterName} · вызовов: ${this.api.seq}`;
+    document.getElementById('debugLog').innerHTML = this.api.log.slice(0, 25).map(e => {
+      const r = e.response, f = r.debug?.formulas || [];
+      const status = r.ok ? '<span class="ok">OK</span>' : `<span class="err">${esc(r.error?.code)}</span>`;
+      const formulas = f.length ? `<table>${f.map(t => `<tr><td>${esc(t.formula)}</td><td>${esc(JSON.stringify(t.inputs))}</td><td>→ ${esc(JSON.stringify(t.result))}</td></tr>`).join('')}</table>` : '';
+      const events = r.events?.length ? `<div class="dev">события: ${esc(r.events.map(ev => ev.type).join(', '))}</div>` : '';
+      return `<details ${e === this.api.log[0] ? 'open' : ''}><summary>#${e.id} ${esc(e.method)} ${status} <i>${e.ms} мс</i></summary>
+        <div class="dev">параметры: ${esc(JSON.stringify(e.params))}</div>${r.ok ? '' : `<div class="err">${esc(r.error?.message)}</div>`}${events}${formulas}</details>`;
+    }).join('');
+  }
+}

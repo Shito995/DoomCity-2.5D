@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <title>Город без надежд — 2.5D</title>
+</head>
+<body>
+  <div id="hud">
+    <div class="name">🧍 Странник · Ур. <span id="hLvl">1</span></div>
+    <div class="row"><span>❤ Здоровье</span><span id="hHp"></span></div>
+    <div class="bar" id="hpbar"><i></i></div>
+    <div class="row"><span>⭐ Опыт</span><span id="hXp"></span></div>
+    <div class="bar" id="xpbar"><i></i></div>
+    <div class="row"><span>💰 <b id="hMoney"></b></span><span>💊 <b id="hMed"></b></span></div>
+    <div id="hLoc">🏚 Город</div>
+  </div>
+  <div id="topbtns"><button class="btn" id="bDebug" title="Режим отладки">🐞</button><button class="btn" id="bChar" title="Персонаж">🎒</button></div>
+  <button class="btn" id="actionBtn"></button>
+  <div id="toast"></div>
+  <div class="modal" id="modal"><div class="panel" id="panel"></div></div>
+
+  <!-- Панель боя (единственный экземпляр) -->
+  <div id="battle"><div class="bwrap">
+    <div class="brow"><b id="bRound"></b><span id="bTimer"></span></div>
+    <div class="brow2">
+      <div class="bstat"><span id="bHp"></span><div class="bar"><i id="bHpBar"></i></div></div>
+      <div class="bstat"><span id="bAp"></span><div class="bar ap"><i id="bApBar"></i></div></div>
+    </div>
+    <div id="bEnemies"></div>
+    <div id="bWpn"></div>
+    <div id="bControls">
+      <div id="bAtks"></div>
+      <div class="bact">
+        <button class="btn" data-b="wait" id="bWait">Ждать</button>
+        <button class="btn" data-b="end" id="bEnd">Закончить ход</button>
+        <button class="btn" data-b="run" id="bRun">🏃 Сбежать</button>
+      </div>
+      <div class="bhint">👆 Нажми на клетку — идти. На врага — выбрать цель.</div>
+    </div>
+    <div id="bResult" style="display:none"><button class="btn" data-b="next" style="width:100%;text-align:center">Дальше ▶</button></div>
+    <div id="blog"></div>
+  </div></div>
+
+  <!-- Режим отладки -->
+  <div id="debug"><header><span>🐞 Отладка · <span id="debugInfo"></span></span><button id="debugClose">✕</button></header><div id="debugLog"></div></div>
+
+  <script type="module" src="./client/main.js"></script>
+</body>
+</html>
