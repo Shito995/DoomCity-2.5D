@@ -29,6 +29,7 @@ export class RenderEngine {
     this.zoom = 1;
     this.zoomCur = 1;
     this.zoomOverride = null; // функция или число (бой)
+    this.camDist = 1;         // отдаление камеры (ползунок 🔭), множитель к зуму
     this.viewShift = false;
     this.occlusionTarget = null;
     this.occluders = new Set();
@@ -80,6 +81,16 @@ export class RenderEngine {
   setFocus(v, snap = false) { this.focus.set(v.x, 0, v.z); if (snap) this.camLook.copy(this.focus); }
   zoomBy(f, min, max) { this.zoom = Math.min(max, Math.max(min, this.zoom * f)); }
   setZoomOverride(z) { this.zoomOverride = z; }
+  // Отдаление камеры: вместе с ним раздвигаются туман, тени и дальняя граница видимости.
+  setDistance(k) {
+    this.camDist = k;
+    this.scene.fog.near = 30 * k; this.scene.fog.far = 72 * k;
+    const sc = this.sun.shadow.camera, e = 24 * Math.max(1, k);
+    Object.assign(sc, { left: -e, right: e, top: e, bottom: -e, far: 90 * Math.max(1, k) });
+    sc.updateProjectionMatrix();
+    this.camera.far = Math.max(200, 120 * k);
+    this.camera.updateProjectionMatrix();
+  }
   setViewShift(on) { if (this.viewShift !== on) { this.viewShift = on; this.applyView(); } }
   setOcclusionTarget(obj) { this.occlusionTarget = obj; }
   addOccluder(m) { this.occluders.add(m); }
@@ -102,7 +113,7 @@ export class RenderEngine {
     this.camLook.lerp(this.focus, 1 - Math.pow(0.002, dt));
     const zt = typeof this.zoomOverride === 'function' ? this.zoomOverride() : (this.zoomOverride ?? this.zoom);
     this.zoomCur += (zt - this.zoomCur) * Math.min(1, dt * 4);
-    this.camera.position.copy(this.camLook).addScaledVector(this.camOff, this.zoomCur);
+    this.camera.position.copy(this.camLook).addScaledVector(this.camOff, this.zoomCur * this.camDist);
     this.camera.lookAt(this.camLook.x, this.camLook.y + 1, this.camLook.z);
     this.sun.position.set(this.camLook.x - 18, 28, this.camLook.z + 8);
     this.sun.target.position.copy(this.camLook);

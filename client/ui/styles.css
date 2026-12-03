@@ -76,3 +76,7 @@ canvas{display:block}
 #debug td{border-top:1px solid #1d2b22;padding:2px 3px;vertical-align:top;word-break:break-all}
 #debug td:first-child{color:#fd8;white-space:nowrap}
 #debugLook { margin-left: 8px; background: #2a231c; color: #e8d9b8; border: 1px solid #6b5636; border-radius: 6px; font-size: 12px; padding: 2px 4px; }
+
+#camPanel{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:16;display:none;align-items:center;gap:8px;background:rgba(30,22,16,.92);border:1px solid #6b5636;border-radius:10px;padding:8px 10px;color:#e8d9b8;font-size:13px}
+#camPanel input{width:150px;accent-color:#c9a27a}
+#camPanel b{min-width:44px;text-align:right}
