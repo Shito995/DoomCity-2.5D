@@ -1,0 +1,54 @@
+name: Тесты, сборка и публикация
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Автотесты игровых механик
+        run: npm test
+      - name: Сборка сайта (игра + редактор)
+        run: npm run build
+      - name: Автономная HTML-версия для телефона
+        run: npm run build:standalone
+      - name: Положить автономную версию рядом с сайтом
+        run: cp dist-standalone/index.html dist/doomcity-standalone.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: doomcity-standalone-html
+          path: dist-standalone/index.html
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: test-build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
