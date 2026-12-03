@@ -10,6 +10,7 @@ import { Hud } from './ui/Hud.js';
 import { Modal, button, esc } from './ui/Modal.js';
 import { BuildingUI } from './ui/BuildingUI.js';
 import { CharacterUI } from './ui/CharacterUI.js';
+import { FactionUI } from './ui/FactionUI.js';
 import { DebugPanel } from './ui/DebugPanel.js';
 import { toast } from './ui/Toast.js';
 import { CLIENT_CONFIG } from './config.js';
@@ -29,8 +30,9 @@ export class GameClient {
     const render = this.render = new RenderEngine(document.body);
     const hud = this.hud = new Hud();
     const modal = this.modal = new Modal();
+    modal.onClose = () => setTimeout(() => this.checkFaction(this.api.player), 0); // после любого окна — не пора ли выбрать Семью
     new DebugPanel(api, { enabled: this.debugEnabled, look: { get: () => this.lookOverride(), set: (id) => this.setLookOverride(id) } });
-    api.on('player', (p) => { hud.update(p); this.player?.setWeapon(p.weapon.id); this.applyLook(); });
+    api.on('player', (p) => { hud.update(p); this.player?.setWeapon(p.weapon.id); this.applyLook(); this.checkFaction(p); });
 
     this.monsters = new MonsterView({ render, world: null });
     const world = this.world = new ChunkManager({ api, render, monsters: this.monsters });
@@ -49,6 +51,7 @@ export class GameClient {
     this.combat.onEnd = (result, info) => this.onCombatEnd(result, info);
     this.buildings = new BuildingUI({ api, modal, toast });
     this.character = new CharacterUI({ api, modal, toast, look: () => this.currentLook() });
+    this.faction = new FactionUI({ api, modal, toast, onJoined: (loc) => this.onFactionJoined(loc) });
 
     const init = await api.init();
     if (!init.ok) { toast(init.error.message); return; }
@@ -66,8 +69,8 @@ export class GameClient {
       api.reportPosition(+player.position.x.toFixed(2), +player.position.z.toFixed(2));
     };
     $('actionBtn').onclick = () => { if (player.nearDoor) this.buildings.open(player.nearDoor.buildingId); };
-    $('bChar').onclick = () => { if (!this.combat.active) this.character.open(); };
-    $('bLoc').onclick = () => { if (!this.combat.active) this.showLocation(); };
+    $('bChar').onclick = () => { if (!this.combat.active && !this.faction.active) this.character.open(); };
+    $('bLoc').onclick = () => { if (!this.combat.active && !this.faction.active) this.showLocation(); };
     render.setDistance(CLIENT_CONFIG.cameraDistance);
     this.intro = init.data.intro || null;
 
@@ -93,6 +96,7 @@ export class GameClient {
     });
     render.start();
     this.showIntro();
+    this.started = true;
   }
 
   onTap(x, y) {
@@ -149,4 +153,16 @@ export class GameClient {
     this.applyLook();
   }
 
+
+  // На 15 уровне новичок обязан выбрать Семью: экран блокирующий (как в оригинале).
+  checkFaction(p) {
+    if (!p?.mustChooseFaction || this.faction?.active || !this.combat || this.combat.active || !this.started || this.modal.isOpen) return;
+    this.faction.open();
+  }
+
+  onFactionJoined(loc) {
+    this.player.teleport(loc.x, loc.z);
+    this.world.update(loc.x, loc.z);
+    this.render.setFocus(this.player.position, true);
+  }
 }

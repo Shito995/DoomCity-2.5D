@@ -39,7 +39,9 @@
 | Смерть: −0.05 к боевым навыкам > 15 (`applyDeathPenalty`) | `deathPenalty`, `CharacterSystem.applyDeath` | ✅ (шок смерти — ⬜; здоровье после смерти — ⚠ тест) |
 | Цены магазина и скупки (`Shop/PawnPriceCalculator`) | `shopPrice`, `pawnPrice` | ✅ до 15 ур. (запасы магазина — ⬜) |
 | Госпиталь (`hospitalHealCost`) | `hospitalCost` | ✅ |
-| Выбор Семьи на 15 ур. (`TestGame.pm:3874`, `COM_END_KMB`) | флаг `mustChooseFaction` | 🟡 экран выбора — следующий шаг |
+| Выбор Семьи на 15 ур. (`TestGame.pm:3874`, `COM_END_KMB`, `FactionChoiceService`) | `GameEngine.chooseFaction`, `gate()`, `FactionUI` | ✅ |
+| Бонус Семьи (`game.bonus`, bonus_id = faction_id) | `CharacterSystem.bonuses` → формулы боя | ✅ (бонусы званий по рейтингу — ⬜) |
+| Столица Семьи (`game.respawn`, city 0), квартал (`map.faction_owner`) | чанки кварталов, `_homeChunk` | ✅ |
 | ОД моба | формула игрока | ⚠ допущение |
 | Поле боя 10×7, непрерывные координаты | поле 7×7 клеток, расстояние − 0.5 клетки | ⚠ адаптация |
 
@@ -67,7 +69,7 @@
 | Магазины, ломбарды | `BuildingSystem` (shop 1000437) | 🟡 ассортимент тестовый |
 | Паб «Hunter's Pub» 1000452 | `BuildingSystem` (bar): выпивка, ночлег, слухи, предыстория, Семьи, задания | 🟡 услуги тестовые |
 | `quest/*` (задания, вендетта, наёмники) | `QuestSystem` | 🟡 задания тестовые |
-| `faction/*`, выбор Семьи `auth/reg4.tmpl` | — | ⬜ (пункт 2) |
+| `auth/join_faction.tmpl` (выбор Семьи) | `FactionUI` (`getFactionStatus`, `chooseFaction`) | ✅ |
 | `perk/*` | — | ⬜ (пункт 5) |
 | `main/stat_and_skill.tmpl` характеристики | `CharacterSystem` (ловкость, сообр., навык, маскировка) | 🟡 часть, тестовые числа |
 | Чат, почта, торговля, кланы, казино | — | ⬜ нужен сервер |

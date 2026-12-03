@@ -75,7 +75,7 @@ export class CombatView {
       const k = i * g.n + j, m = this.cells[k], p = this.cellWorld(i, j);
       m.position.set(p.x, 0.07, p.z); m.visible = true;
       if (g.blocked[k]) { m.material.color.setHex(0x000000); m.material.opacity = 0.4; }
-      else if (me && i === me.i && j === me.j) { m.material.color.setHex(0x3399ff); m.material.opacity = 0.5; }
+      else if (me && i === me.i && j === me.j) { m.material.color.set(me.color || '#3399ff'); m.material.opacity = 0.5; } // цвет Семьи
       else if (pp && i === pp.i && j === pp.j) { m.material.color.setHex(0x66e0ff); m.material.opacity = 0.55; }
       else if (planned.has(k)) { m.material.color.setHex(0x66e0ff); m.material.opacity = 0.28; }
       else if (showReach && reach.has(k)) { m.material.color.setHex(0x44ff66); m.material.opacity = 0.25; }

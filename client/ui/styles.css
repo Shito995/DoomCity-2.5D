@@ -77,3 +77,4 @@ canvas{display:block}
 #debug td:first-child{color:#fd8;white-space:nowrap}
 #debugLook { margin-left: 8px; background: #2a231c; color: #e8d9b8; border: 1px solid #6b5636; border-radius: 6px; font-size: 12px; padding: 2px 4px; }
 
+#debugSkill { margin-left: 6px; background: #3a2a1c; color: #e8d9b8; border: 1px solid #6b5636; border-radius: 6px; font-size: 12px; padding: 2px 6px; }

@@ -17,10 +17,18 @@ export class DebugPanel {
       const sel = document.createElement('select');
       sel.id = 'debugLook';
       sel.title = 'Облик героя (только графика, Семья в игре не меняется)';
-      sel.innerHTML = '<option value="">облик: новичок</option>' + Object.keys(HERO_LOOKS).map(id => `<option value="${id}">облик: ${esc(FAMILIES[id]?.name || id)}</option>`).join('');
+      sel.innerHTML = '<option value="">облик: новичок</option>' + Object.keys(HERO_LOOKS).map(id => `<option value="${id}">облик: ${esc(FAMILIES.find(f => f.factionId === Number(id))?.name || id)}</option>`).join('');
       sel.value = look.get() ?? '';
       sel.onchange = () => look.set(sel.value ? Number(sel.value) : null);
       document.getElementById('debugInfo').after(sel);
+    }
+    if (api.adapterName !== 'php') {
+      // ⚠ только Local: быстро поднять уровень, чтобы проверить выбор Семьи на 15 уровне
+      const up = document.createElement('button');
+      up.id = 'debugSkill'; up.textContent = '+10 навык';
+      up.title = 'Тест: +10 к навыку «Контактное» (только локальный режим)';
+      up.onclick = () => api.call('debugAddSkill', { skillId: 1, amount: 10 });
+      document.getElementById('debugInfo').after(up);
     }
     api.on('call', () => { if (this.open) this.render(); });
     this.render();
