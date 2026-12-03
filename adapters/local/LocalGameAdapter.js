@@ -30,6 +30,9 @@ export class LocalGameAdapter {
       buildingAction: (p) => g.buildingAction(p),
       getCharacterSheet: () => g.getCharacterSheet(),
       equipItem: (p) => g.equipItem(p),
+      getFactionStatus: () => ({ status: g.factionStatus() }),
+      chooseFaction: (p) => g.chooseFaction(p),
+      debugAddSkill: (p) => g.debugAddSkill(p), // ⚠ только Local, для разработки
       startCombat: (p) => g.startCombat(p),
       getCombat: () => g.getCombat(),
       combatSelectTarget: combat('selectTarget'),
@@ -56,6 +59,7 @@ export class LocalGameAdapter {
     try {
       g.tick();
       g.regen();
+      g.gate(method);
       const out = handler(JSON.parse(JSON.stringify(params ?? {}))) || {};
       const { events = [], ...data } = out;
       this._persist();

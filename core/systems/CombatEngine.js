@@ -1,5 +1,5 @@
 import { BALANCE } from '../../data/balance.js';
-import { MONSTERS, CATALOG, ATTACKS, RULES } from '../../data/registry.js';
+import { MONSTERS, CATALOG, ATTACKS, RULES, familyById } from '../../data/registry.js';
 import { GameError } from '../errors.js';
 
 // CombatEngine — пошаговый бой по правилам оригинала «Города без надежд» (battle.pm, шаблоны battle/*.tmpl).
@@ -373,12 +373,12 @@ export class CombatEngine {
     if (unit.kind === 'player') {
       const d = this.chars.derived(char);
       return { isMob: false, level: d.level, str: d.stats.str, dex: d.stats.dex, con: d.stats.con, luck: d.stats.wit,
-        skills: char.skills, armor: d.armor, hp: char.hp, maxHp: char.maxHp, battles: char.battles || 0 };
+        skills: char.skills, bonus: d.bonus, armor: d.armor, hp: char.hp, maxHp: char.maxHp, battles: char.battles || 0 };
     }
     const m = MONSTERS[unit.type];
     const sk = Object.fromEntries(m.skills.map((v, k) => [k + 1, v]));
     return { isMob: true, level: m.lvl, str: m.stats[0], dex: m.stats[1], con: m.stats[2], luck: m.stats[3],
-      skills: sk, armor: this.F.mobArmor({ armor: m.armor, armorFlat: m.armorFlat || 0 }, true), hp: unit.hp, maxHp: unit.maxHp };
+      skills: sk, bonus: {}, armor: this.F.mobArmor({ armor: m.armor, armorFlat: m.armorFlat || 0 }, true), hp: unit.hp, maxHp: unit.maxHp };
   }
 
   // Удар по формулам оригинала (battle.pm): меткость → дальность → уворот → шанс → крит → урон → броня.
@@ -386,9 +386,10 @@ export class CombatEngine {
     const F = this.F, A = this._fighter(char, attacker), T = this._fighter(char, target);
     const skillId = weapon.skill, ranged = !this.R.combat.contactSkills.includes(skillId);
     const shield = A.isMob && !T.isMob && T.battles < 10 && A.level < 10 ? { hp: char.hp, maxHp: char.maxHp } : null;
-    const acc = F.accuracy({ skill: A.skills[skillId], dex: A.dex, level: A.level, attackAcc: attack.acc || 1, newbieShield: shield });
+    const AB = (k) => A.bonus[k] || 0, TB = (k) => T.bonus[k] || 0;
+    const acc = F.accuracy({ skill: A.skills[skillId], skillBonus: AB('b_skill' + skillId), weaponAcc: AB('b_weapon_acc'), dex: A.dex, level: A.level, attackAcc: attack.acc || 1, newbieShield: shield });
     const range = F.rangeCoefficient({ skillId, distance: this.effDistance(distance), weaponRange: this.reach(weapon, attack) });
-    const eva = F.evasion({ mask: T.skills[8] || 5, dex: T.dex, luck: T.luck, level: T.level });
+    const eva = F.evasion({ mask: (T.skills[8] || 5) + TB('b_skill8'), dex: T.dex, luck: T.luck, level: T.level, bonus: TB('b_weapon_evan') });
     const chance = F.hitChance({ range, accuracy: acc.accuracy, overflow: acc.overflow, evasion: eva });
     const hit = F.rollHit(chance);
     const ev = { type: 'attack', attackerId: attacker.id, targetId: target.id, attack: attack.n || attack.title, ranged, ap: attack.ap, chance, hit, crit: false, damage: 0 };
@@ -398,9 +399,10 @@ export class CombatEngine {
       if (target.kind === 'player') this._gain(cb, char, 8, F.evasionSkillGain({ range, attackerLevel: A.level, defenderLevel: T.level, luck: T.luck, current: char.skills[8], pyramid: F.pyramid(char.skills, 8) * F.noobMultiplier(T.level) }), events);
       return;
     }
-    const crit = F.rollCrit(F.critChance({ luck: A.luck, attackCrit: attack.crit || 0 }));
+    const crit = F.rollCrit(F.critChance({ luck: A.luck, attackCrit: attack.crit || 0, weaponCrit: AB('b_weapon_crit') }));
     const ammo = attack.ammo && attacker.kind === 'player' ? this.inv.ammoItemFor(weapon) : null;
-    const dr = F.damageRange({ weaponDam: weapon.dam, attackDam: attack.dam || 1, ammoDam: ammo?.dam || 0, skillId, skill: A.skills[skillId] || 5, str: A.str, isMob: A.isMob });
+    const dr = F.damageRange({ weaponDam: weapon.dam, attackDam: attack.dam || 1, ammoDam: ammo?.dam || 0, skillId, skill: A.skills[skillId] || 5, str: A.str, isMob: A.isMob,
+      multBonus: AB('b_m_weapon_dam'), addBonus: AB('b_weapon_dam'), skillBonus: AB('b_skill' + skillId) });
     const raw = F.rollDamage(dr);
     const m = F.mitigate({ damage: raw, armorPercent: T.armor.percent, armorFlat: T.armor.flat, crit, targetIsMob: T.isMob });
     const dmg = m.damage;
@@ -487,6 +489,7 @@ export class CombatEngine {
       planPos: { i: s.i, j: s.j },
       units: cb.units.map(u => ({
         id: u.id, kind: u.kind, type: u.type || null, name: u.name, group: u.group, lvl: u.kind === 'player' ? char.lvl : u.lvl,
+        color: u.kind === 'player' ? familyById(char.factionId)?.color || null : null,
         desc: u.kind === 'monster' ? MONSTERS[u.type].desc : null, weaponName: u.kind === 'monster' ? MONSTERS[u.type].weapon?.name || null : null,
         i: u.i, j: u.j, dead: !!u.dead,
         hp: u.kind === 'player' ? char.hp : u.hp, maxHp: u.kind === 'player' ? char.maxHp : u.maxHp,

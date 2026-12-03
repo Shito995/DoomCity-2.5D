@@ -35,6 +35,49 @@ describe('Новый боец — как в оригинале (GAME/Init.pm, ga
   });
 });
 
+describe('Выбор Семьи (0.7) — как COM_END_KMB / FactionChoiceService', () => {
+  const to15 = (g) => g.chars.addSkill(g.char, 1, 128);
+
+  it('до 15 уровня выбрать нельзя; Семья только 1–5; второй раз нельзя', () => {
+    const { engine: g } = makeEngine();
+    expect(() => g.chooseFaction({ factionId: 3 })).toThrow('15 уровня');
+    to15(g);
+    expect(() => g.chooseFaction({ factionId: 10 })).toThrow('Такой Семьи нет');
+    expect(() => g.chooseFaction({ factionId: 7 })).toThrow('Такой Семьи нет');
+    g.chooseFaction({ factionId: 3 });
+    expect(() => g.chooseFaction({ factionId: 1 })).toThrow('уже выбрана');
+  });
+
+  it('экран блокирующий: пока Семья не выбрана, здания и прочее недоступны', () => {
+    const { engine: g } = makeEngine();
+    to15(g);
+    expect(g.factionStatus()).toMatchObject({ required: true, level: 15, factionId: 10 });
+    expect(() => g.gate('enterBuilding')).toThrow('Сначала выберите Семью');
+    expect(() => g.gate('getPlayer')).not.toThrow();
+    g.chooseFaction({ factionId: 5 });
+    expect(() => g.gate('enterBuilding')).not.toThrow();
+  });
+
+  it('после вступления — перенос в столицу Семьи (game.respawn, city 0), там же возрождение', () => {
+    const { engine: g } = makeEngine();
+    to15(g);
+    const r = g.chooseFaction({ factionId: 5 });
+    expect(r.events[0]).toMatchObject({ type: 'factionJoined', factionId: 5, name: 'Полиция', capital: '10:7' });
+    expect(g.char.location).toMatchObject({ cx: 10, cy: -7 });
+    expect(g._homeChunk().name).toContain('Сев. Комплекс');
+    expect(g.getPlayer().faction).toMatchObject({ id: 5, name: 'Полиция', color: '#008ff4' });
+  });
+
+  it('бонус Семьи (game.bonus): Танталья +5 к стрелковому ближнему и броне — влияет на бой', () => {
+    const { engine: g } = makeEngine();
+    to15(g);
+    g.chooseFaction({ factionId: 1 });
+    expect(g.getPlayer().bonus).toEqual({ b_skill3: 5, b_skill7: 5 });
+    const sheet = g.getCharacterSheet().sheet.rows.map(r => r.join(': '));
+    expect(sheet.some(r => r.includes('+5 Семья'))).toBe(true);
+  });
+});
+
 describe('Постройки оригинала по типу', () => {
   it('Раздача припасов (493, магазин): цена по формуле оригинала, вещь надевается, старая — в рюкзак', () => {
     const { engine: g } = makeEngine();

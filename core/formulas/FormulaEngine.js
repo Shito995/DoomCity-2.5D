@@ -65,10 +65,10 @@ export class FormulaEngine {
   }
 
   maxHp({ con, level, bonus = 0 }, quiet) {
-    return this._t('maxHp', { con: r4(con), level }, Math.max(1, int(bonus + con * 6 * (1 + level / 20))), quiet);
+    return this._t('maxHp', { con: r4(con), level, bonus }, Math.max(1, int(bonus + con * 6 * (1 + level / 20))), quiet);
   }
   maxAp({ dex, level, bonus = 0 }, quiet) {
-    return this._t('maxAp', { dex: r4(dex), level }, int(10 + dex + bonus + level / 3), quiet);
+    return this._t('maxAp', { dex: r4(dex), level, bonus }, int(10 + dex + bonus + level / 3), quiet);
   }
   hpPerTick({ con, level }, quiet) {
     return this._t('hpPerTick', { con: r4(con), level }, int(con * (1 + level / 150) * this.R.character.hpRegenCoefficient), quiet);
@@ -86,7 +86,7 @@ export class FormulaEngine {
   // ---------- бой (battle.pm) ----------
   evasion({ mask, dex, luck, level, bonus = 0 }, quiet) {
     const v = Math.min((pow(mask, 0.6) + pow(dex, 0.6) + pow(luck, 0.5)) * (1 + (35 + level) / 150) + bonus, 166);
-    return this._t('evasion', { mask: r4(mask), dex: r4(dex), luck: r4(luck), level }, r4(Math.min(95, Math.min(v, 60) + pow(v - 60, 0.75))), quiet);
+    return this._t('evasion', { mask: r4(mask), dex: r4(dex), luck: r4(luck), level, bonus }, r4(Math.min(95, Math.min(v, 60) + pow(v - 60, 0.75))), quiet);
   }
   // newbieShield: моб ниже 10 уровня против бойца, у которого меньше 10 боёв, — меткость = % его здоровья
   // («чем юзеру больнее, тем попадаем кривее», battle.pm:629-635).
@@ -95,7 +95,7 @@ export class FormulaEngine {
     let raw = Math.min((50 + (skill || 5) + skillBonus) * mult + weaponAcc, 500) * attackAcc;
     if (newbieShield) raw = 100 * newbieShield.hp / Math.max(1, newbieShield.maxHp);
     const acc = Math.min(raw, 100) + pow(raw - 100, 0.8);
-    return this._t('accuracy', { skill: r4(skill), dex: r4(dex), level, attackAcc }, { accuracy: r4(acc), overflow: r4(pow(acc - 150, 0.7)) }, quiet);
+    return this._t('accuracy', { skill: r4(skill), skillBonus, weaponAcc, dex: r4(dex), level, attackAcc }, { accuracy: r4(acc), overflow: r4(pow(acc - 150, 0.7)) }, quiet);
   }
   rangeCoefficient({ skillId, distance, weaponRange }, quiet) {
     const C = this.R.combat;
@@ -116,7 +116,7 @@ export class FormulaEngine {
   }
   critChance({ luck, weaponCrit = 0, attackCrit = 0 }, quiet) {
     const raw = weaponCrit + attackCrit + luck / 5;
-    return this._t('critChance', { luck: r4(luck), attackCrit }, r4(Math.min(0.9, (Math.min(50, raw) + pow(raw - 50, 0.85)) / 100)), quiet);
+    return this._t('critChance', { luck: r4(luck), attackCrit, weaponCrit }, r4(Math.min(0.9, (Math.min(50, raw) + pow(raw - 50, 0.85)) / 100)), quiet);
   }
   rollHit(chance) {
     const roll = this.rng.next();
@@ -127,12 +127,13 @@ export class FormulaEngine {
     return this._t('rollCrit', { chance, roll: r4(roll) }, roll < chance);
   }
   // Урон: max = урон оружия × бонус атаки; min зависит от навыка (и силы в контактном бою).
-  damageRange({ weaponDam, attackDam = 1, ammoDam = 0, skillId, skill, str, isMob }, quiet) {
-    const max = Math.max(0, (weaponDam + ammoDam) * attackDam);
-    let f = skill / 150;
+  // Бонусы (game.bonus): b_m_weapon_dam — множитель урона оружия, b_weapon_dam — прибавка, skillBonus — b_skillN.
+  damageRange({ weaponDam, attackDam = 1, ammoDam = 0, skillId, skill, str, isMob, multBonus = 0, addBonus = 0, skillBonus = 0 }, quiet) {
+    const max = Math.max(0, (weaponDam * (1 + multBonus) + addBonus + ammoDam) * attackDam);
+    let f = (skill + skillBonus) / 150;
     if (!isMob && this.R.combat.contactSkills.includes(skillId)) f *= str / 70;
     const min = Math.max(0, Math.min(f * max, max * 0.9));
-    return this._t('damageRange', { weaponDam, attackDam, skillId, skill: r4(skill), str: r4(str), isMob: !!isMob }, { min: r4(min), max: r4(max) }, quiet);
+    return this._t('damageRange', { weaponDam, attackDam, skillId, skill: r4(skill), skillBonus, str: r4(str), isMob: !!isMob }, { min: r4(min), max: r4(max) }, quiet);
   }
   rollDamage({ min, max }) {
     const roll = this.rng.next();

@@ -84,6 +84,18 @@ describe('GameAPI + LocalGameAdapter', () => {
     expect(r.player.medkits).toBe(1);
   });
 
+  it('режим Local: выбор Семьи через API, блокировка остальных действий до выбора', async () => {
+    const api = local();
+    await api.call('debugAddSkill', { skillId: 1, amount: 128 });
+    expect(api.player.mustChooseFaction).toBe(true);
+    expect((await api.enterBuilding(493)).error.code).toBe('FACTION_REQUIRED');
+    const st = await api.getFactionStatus();
+    expect(st.data.status.families.map(f => f.name)).toEqual(['Танталья', 'Ляо-Хань', 'Мамбато', 'Мирошники', 'Полиция']);
+    const j = await api.chooseFaction(2);
+    expect(j.ok).toBe(true);
+    expect(api.player.faction.name).toBe('Ляо-Хань');
+  });
+
   it('журнал вызовов для отладки', async () => {
     const api = local();
     await api.init();

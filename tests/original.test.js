@@ -26,11 +26,19 @@ describe('Сверка с дампом БД оригинала', () => {
     expect(DB.mobs[4]).toMatchObject({ name: 'Крыса', level: 2, hp: 60, armor: 5, weaponId: 1003, stats: [35, 70, 10, 45] });
     expect(DB.startItems).toEqual([{ slot: 301, itemId: 27, state: 50 }, { slot: 3, itemId: 50, state: 30 }, { slot: 4, itemId: 51, state: 30 }, { slot: 5, itemId: 52, state: 30 }]);
     expect(DB.factions[10].name).toBe('Новичок');
+    expect(DB.bonuses[1].values).toEqual({ b_skill3: 5, b_skill7: 5 });   // Танталья
+    expect(DB.bonuses[5].values).toEqual({ b_skill1: 5, b_skill7: 5 });   // Полиция
   });
 
-  it('зона новичка — связная область проходимых клеток от [53:2]', () => {
+  it('зона новичка — связная область проходимых клеток от [53:2]; кварталы Семей — клетки, которыми Семья владеет', () => {
     const z = zoneCells(content, '53:2');
-    expect(z.walkable.sort()).toEqual(DB.zone.cells);
+    expect(z.walkable).toHaveLength(11);
+    for (const c of z.walkable) expect(DB.zone.cells).toContain(c);
+    expect(DB.zone.capitals).toEqual({ 1: '17:11', 2: '3:10', 3: '3:3', 4: '16:2', 5: '10:7' });
+    for (const [f, cell] of Object.entries(DB.zone.capitals)) {
+      const q = zoneCells(content, cell, (m) => m.factionOwner === Number(f)).walkable;
+      for (const c of q) { expect(DB.zone.cells).toContain(c); expect(content.map[c].factionOwner).toBe(Number(f)); }
+    }
     expect(DB.map['53:2']).toMatchObject({ name: 'Лагерь беженцев', moveCost: 3, walkable: true });
     expect(DB.map['54:3'].popId).toBe(1);
   });

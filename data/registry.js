@@ -6,7 +6,7 @@
 import {
   DB, RULES, ORIGINAL_ITEMS, ORIGINAL_ATTACKS, ORIGINAL_MONSTERS, ORIGINAL_MOB_GROUPS, ORIGINAL_MOB_POPS,
   ORIGINAL_MAP, ORIGINAL_BUILDINGS, ORIGINAL_SHOPS, ORIGINAL_QUESTS, ORIGINAL_QUEST_BUILDINGS, ORIGINAL_START_ITEMS,
-  ORIGINAL_SKILLS, ORIGINAL_SLOTS, FACTIONS, ORIGINAL_TEXTS
+  ORIGINAL_SKILLS, ORIGINAL_SLOTS, FACTIONS, ORIGINAL_TEXTS, ORIGINAL_BONUSES, ORIGINAL_CAPITALS
 } from './original/index.js';
 import { TEST_MONSTER_PARAMS, TEST_BUILDING_PARAMS } from './test/params.js';
 
@@ -57,7 +57,11 @@ export const SKILL_NAMES = ORIGINAL_SKILLS;
 export const SLOT_NAMES = ORIGINAL_SLOTS;
 
 // ---------- Семьи, тексты ----------
-export const FAMILIES = [1, 2, 3, 4, 5].map(id => FACTIONS[id]);
+export const BONUSES = ORIGINAL_BONUSES;
+export const CAPITALS = ORIGINAL_CAPITALS; // { faction_id: 'x:y' } — столицы Семей (game.respawn, city 0)
+// Бонус Семьи (game.bonus, bonus_id = faction_id): например, Танталья +5 к навыкам 3 и 7.
+export const factionBonus = (factionId) => BONUSES[factionId]?.factionId === Number(factionId) ? BONUSES[factionId].values : {};
+export const FAMILIES = [1, 2, 3, 4, 5].map(id => ({ ...FACTIONS[id], capital: CAPITALS[id], bonusValues: factionBonus(id) }));
 export const ALL_FACTIONS = FACTIONS;
 export const familyById = (id) => FACTIONS[id] || null;
 export const PREHISTORY = { title: ORIGINAL_TEXTS[600014].name, text: ORIGINAL_TEXTS[600014].text, infoId: 600014 };

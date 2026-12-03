@@ -12,7 +12,7 @@
 
 export const API_METHODS = [
   'init', 'getPlayer', 'getChunk', 'getChunkMonsters', 'reportPosition',
-  'enterBuilding', 'buildingAction', 'getCharacterSheet', 'equipItem',
+  'enterBuilding', 'buildingAction', 'getCharacterSheet', 'equipItem', 'getFactionStatus', 'chooseFaction',
   'startCombat', 'getCombat', 'combatSelectTarget', 'combatMove', 'combatAttack',
   'combatApproach', 'combatRetreat', 'combatCancelLast', 'combatRandomTarget',
   'combatReload', 'combatUseMedkit', 'combatWait', 'combatEndTurn', 'combatFlee', 'finishCombat',
@@ -77,6 +77,8 @@ export class GameAPI {
   buildingAction(id, action, arg) { return this.call('buildingAction', { id, action, arg }); }
   getCharacterSheet() { return this.call('getCharacterSheet'); }
   equipItem(itemId) { return this.call('equipItem', { itemId }); }
+  getFactionStatus() { return this.call('getFactionStatus'); }
+  chooseFaction(factionId) { return this.call('chooseFaction', { factionId }); }
 
   // ---------- бой ----------
   startCombat(payload) { return this.call('startCombat', payload); }

@@ -1,4 +1,4 @@
-import { RULES, START_ITEMS, CATALOG, familyById, SKILL_NAMES } from '../../data/registry.js';
+import { RULES, START_ITEMS, CATALOG, familyById, SKILL_NAMES, factionBonus } from '../../data/registry.js';
 
 // Новый боец — как в оригинале (GAME/Init.pm create_login + первый заход server.pl): Семья 10 «Новичок»,
 // стартовые характеристики и навыки, 500 монет, стартовые вещи из game.start_item.
@@ -34,16 +34,25 @@ export class CharacterSystem {
     this.quests = quests;
   }
 
-  // Пересчёт производных величин; вызывается после любого изменения навыков или вещей.
+  // Сумма бонусов бойца (get_bonus оригинала). Пока источник один — бонус Семьи (game.bonus).
+  // Бонусы вещей, перков и званий добавятся сюда же (0.10).
+  bonuses(c) {
+    const out = {};
+    for (const set of [factionBonus(c.factionId)]) for (const [k, v] of Object.entries(set)) out[k] = (out[k] || 0) + v;
+    return out;
+  }
+
+  // Пересчёт производных величин; вызывается после любого изменения навыков, вещей или Семьи.
   derived(c, quiet = true) {
     const ls = this.F.levelAndStats(c.skills, c.startStats, quiet);
-    const [str, dex, con, wit] = ls.stats;
-    const level = ls.level;
+    const b = this.bonuses(c), B = (k) => b[k] || 0;
+    const str = ls.stats[0] + B('b_stat1'), dex = ls.stats[1] + B('b_stat2'), con = ls.stats[2] + B('b_stat3'), wit = ls.stats[3] + B('b_stat4');
+    const level = ls.level + B('b_level');
     return {
-      level, progress: ls.progress, stats: { str, dex, con, wit },
-      maxHp: this.F.maxHp({ con, level }, quiet),
-      maxAp: this.F.maxAp({ dex, level }, quiet),
-      armor: this.F.playerArmor({ baseArmor: this.inv.armorBase(c), level, armorSkill: c.skills[7] }, quiet)
+      level: ls.level, progress: ls.progress, stats: { str, dex, con, wit }, bonus: b,
+      maxHp: this.F.maxHp({ con, level, bonus: B('b_max_hp') }, quiet),
+      maxAp: this.F.maxAp({ dex, level, bonus: B('b_ap') }, quiet),
+      armor: this.F.playerArmor({ baseArmor: this.inv.armorBase(c), level, armorSkill: c.skills[7] + B('b_skill7'), bonus: B('b_armor') }, quiet)
     };
   }
 
@@ -90,6 +99,7 @@ export class CharacterSystem {
       skills: Object.fromEntries(this.F.R.character.combatSkills.map(k => [k, +c.skills[k].toFixed(2)])),
       armorValue: +d.armor.percent.toFixed(1),
       faction: f ? { id: f.factionId, name: f.name, color: f.color || null } : null,
+      bonus: d.bonus,
       mustChooseFaction: this.mustChooseFaction(c),
       money: c.money, medkits: this.inv.drinkCount(c), ammo: this.inv.ammoCount(c, w), clip: c.clip,
       kills: c.kills,
@@ -110,7 +120,10 @@ export class CharacterSystem {
       ['Очки действий (ОД)', s.maxAp],
       ['Сила', s.stats.str], ['Ловкость', s.stats.dex], ['Выносливость', s.stats.con], ['Мозг', s.stats.wit]
     ];
-    for (const [k, v] of Object.entries(s.skills)) rows.push([SKILL_NAMES[k] || 'Навык ' + k, v]);
+    for (const [k, v] of Object.entries(s.skills)) {
+      const bb = s.bonus['b_skill' + k];
+      rows.push([SKILL_NAMES[k] || 'Навык ' + k, bb ? `${v} (+${bb} Семья)` : v]);
+    }
     rows.push(
       ['Оружие', `${s.weapon.name} (дальн. ${s.weapon.range})`],
       ['Одежда', s.armor ? `${s.armor.names.join(', ')} (броня ${s.armor.def})` : '—'],

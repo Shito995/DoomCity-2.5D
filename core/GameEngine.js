@@ -1,6 +1,6 @@
 import { BALANCE } from '../data/balance.js';
 import { MONSTERS, MOB_POPS, MOB_GROUPS, RULES, FAMILIES } from '../data/registry.js';
-import { CHUNKS, START_CHUNK } from '../data/chunks/index.js';
+import { CHUNKS, START_CHUNK, CAPITAL_CHUNKS } from '../data/chunks/index.js';
 import { createRng } from './Rng.js';
 import { GameError } from './errors.js';
 import { FormulaEngine } from './formulas/FormulaEngine.js';
@@ -47,8 +47,13 @@ export class GameEngine {
     return c;
   }
 
-  _startLocation() {
-    const def = this.chunks[chunkKey(START_CHUNK.cx, START_CHUNK.cy)];
+  // Дом бойца: новичок — Лагерь беженцев, боец Семьи — столица Семьи (game.respawn, city 0).
+  _homeChunk(factionId = this.char?.factionId) {
+    const c = CAPITAL_CHUNKS[factionId] || START_CHUNK;
+    return this.chunks[chunkKey(c.cx, c.cy)];
+  }
+
+  _startLocation(def = this.chunks[chunkKey(START_CHUNK.cx, START_CHUNK.cy)]) {
     const p = localToWorld(def.cx, def.cy, def.spawnPoint.x, def.spawnPoint.z);
     return { cx: def.cx, cy: def.cy, x: p.x, z: p.z };
   }
@@ -160,6 +165,46 @@ export class GameEngine {
 
   getCharacterSheet() { return { sheet: this.chars.sheet(this.char) }; }
 
+  // ---------- Семья ----------
+  // Перенос com_map_action.pm::COM_END_KMB / php_game FactionChoiceService::join:
+  // только новичок (Семья 10), только с 15 уровня, только Семьи 1–5, не в бою; затем перенос в столицу Семьи.
+  factionStatus() {
+    const c = this.char;
+    return { required: this.chars.mustChooseFaction(c), level: c.lvl, factionId: c.factionId,
+      blockedReason: this.combat && !this.combat.result ? 'Нельзя выбрать Семью, пока идёт бой.' : null,
+      families: FAMILIES.map(f => ({ id: f.factionId, name: f.name, color: f.color, text: f.text, bonus: f.bonus, bonusValues: f.bonusValues, capital: f.capital })) };
+  }
+
+  chooseFaction({ factionId }) {
+    const c = this.char, F = RULES.factions;
+    factionId = Number(factionId);
+    if (!F.choosable.includes(factionId)) throw new GameError('NO_FACTION', 'Такой Семьи нет.');
+    if (c.factionId !== F.newbieFactionId) throw new GameError('FACTION_CHOSEN', 'Семья уже выбрана.');
+    if (c.lvl < RULES.character.forceJoinFactionFrom) throw new GameError('LEVEL_TOO_LOW', `Выбрать Семью можно с ${RULES.character.forceJoinFactionFrom} уровня.`);
+    if (this.combat && !this.combat.result) throw new GameError('IN_COMBAT', 'Нельзя выбрать Семью, пока идёт бой.');
+    c.factionId = factionId;
+    this.chars.recalc(c);
+    c.location = this._startLocation(this._homeChunk(factionId));
+    const f = FAMILIES.find(x => x.factionId === factionId);
+    return { location: { ...c.location }, events: [{ type: 'factionJoined', factionId, name: f.name, capital: f.capital, location: { ...c.location } }] };
+  }
+
+  // Экран выбора Семьи блокирующий (в оригинале у join_faction.tmpl нет ни меню, ни ссылок):
+  // пока новичок 15 уровня не выбрал Семью, разрешены только эти действия.
+  static FACTION_GATE_ALLOWED = new Set(['init', 'getPlayer', 'getChunk', 'getChunkMonsters', 'getCharacterSheet', 'getFactionStatus', 'chooseFaction', 'resetProgress',
+    'getCombat', 'finishCombat', 'combatSelectTarget', 'combatMove', 'combatAttack', 'combatApproach', 'combatRetreat', 'combatCancelLast',
+    'combatRandomTarget', 'combatReload', 'combatUseMedkit', 'combatWait', 'combatEndTurn', 'combatFlee', 'debugAddSkill']);
+  gate(method) {
+    if (this.chars.mustChooseFaction(this.char) && !GameEngine.FACTION_GATE_ALLOWED.has(method)) {
+      throw new GameError('FACTION_REQUIRED', 'Сначала выберите Семью.');
+    }
+  }
+
+  // ⚠ Только для разработки (режим Local): прибавить навык, чтобы быстро проверить 15 уровень.
+  debugAddSkill({ skillId = 1, amount = 10 }) {
+    return { events: this.chars.addSkill(this.char, Number(skillId), Number(amount)) };
+  }
+
   // Надеть вещь из рюкзака (вне боя).
   equipItem({ itemId }) {
     if (this.combat && !this.combat.result) throw new GameError('IN_COMBAT', 'В бою переодеваться некогда');
@@ -255,7 +300,7 @@ export class GameEngine {
       // Смерть по правилам оригинала: потеря части боевых навыков (HealthCalculator::applyDeathPenalty).
       const skillLoss = this.chars.applyDeath(this.char);
       this.char.hp = this.F.respawnHp(this.char.maxHp);
-      const home = this.chunks[chunkKey(START_CHUNK.cx, START_CHUNK.cy)];
+      const home = this._homeChunk();
       const r = localToWorld(home.cx, home.cy, home.respawnPoint.x, home.respawnPoint.z);
       this.char.location = { cx: home.cx, cy: home.cy, x: r.x, z: r.z };
       const ev = events.find(e => e.type === 'defeat');

@@ -26,13 +26,15 @@ describe('Чанки: одна клетка карты оригинала = од
     expect(center('53:3').z).toBeGreaterThan(center('53:2').z);
   });
 
-  it('зона новичка — 11 проходимых клеток из game.map, вокруг — река', () => {
+  it('мир: зона новичка (11 клеток) и кварталы Семей; вокруг — река или закрытые клетки города', () => {
     const walk = Object.values(CHUNKS).filter(c => !c.blocked);
     expect(walk.map(c => c.cell).sort()).toEqual(DB.zone.cells);
-    expect(walk).toHaveLength(11);
+    expect(walk.filter(c => c.cx >= 50 && c.cy <= -1 && c.cy >= -6)).toHaveLength(11);
     expect(CHUNKS['53_-2'].name).toBe('Лагерь беженцев');
     expect(START_CHUNK).toEqual({ cx: 53, cy: -2 });
-    for (const c of Object.values(CHUNKS).filter(c => c.blocked)) expect(c.name).toBe('Река');
+    for (const c of Object.values(CHUNKS).filter(c => c.water)) expect(DB.map[c.cell].moveCost).toBe(0); // река, озеро, «мутная вода»
+    for (const c of Object.values(CHUNKS).filter(c => c.closed)) expect(c.blocked).toBe(true);
+    for (const cell of Object.values(DB.zone.capitals)) expect(CHUNKS[`${cellToChunk(cell).cx}_${cellToChunk(cell).cy}`].spawnPoint).toBeTruthy();
   });
 
   it('река и края карты непроходимы, соседние клетки острова — проходимы', () => {

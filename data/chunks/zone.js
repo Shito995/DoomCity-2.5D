@@ -28,6 +28,12 @@ const SLOTS = [[-21, -14], [0, -16], [21, -14], [-24, 11], [24, 11], [0, 16]];
 function cellDef(key, cell) {
   const { cx, cy } = cellToChunk(key);
   const base = { cx, cy, cell: key, locationId: cell.infoId, name: (cell.name || '').trim(), description: cell.long || cell.short || '' };
+  if (cell.closed) {
+    // Клетка города, которая ещё не перенесена: видна, но закрыта завалом.
+    return scatter({ ...base, closed: true, blocked: true, safe: true, biome: 'closed',
+      grounds: [{ tex: 'tex_concrete', x: 0, z: 0, w: 80, d: 56, rx: 16, ry: 11 }], roads: [], buildings: [], props: [], decor: [],
+      signs: [{ text: (base.name || 'Город') + ' — пока закрыто', x: 0, y: 3, z: 0, w: 7 }], spawns: null }, cell.x * 1000 + cell.y, 40);
+  }
   if (!cell.walkable) {
     return { ...base, water: true, blocked: true, safe: true, biome: 'water',
       grounds: [{ tex: 'tex_water', x: 0, z: 0, w: 80, d: 56, rx: 10, ry: 7 }], buildings: [], props: [], decor: [], signs: [], spawns: null };
@@ -50,11 +56,15 @@ function cellDef(key, cell) {
 }
 
 // Камни, деревья и бочки — детерминированно (seed = клетка), чтобы клиент и логика видели один мир.
-function scatter(def, seed) {
+function scatter(def, seed, rubble = 0) {
   const rng = createRng(seed);
   const local = { ...def, cx: 0, cy: 0 };
   const free = (x, z, r) => !chunkObstacles(local).some(o => x + r > o.minX - 1.5 && x - r < o.maxX + 1.5 && z + r > o.minZ - 1.5 && z - r < o.maxZ + 1.5);
   const add = (n, gen) => { let k = 0, guard = 0; while (k < n && guard++ < 3000) { const p = gen(); if (Math.abs(p.x) < 5 || Math.abs(p.z) < 4) continue; if (!free(p.x, p.z, 1.6)) continue; local.props = [...local.props, p]; k++; } };
+  if (rubble) {  // завал: камни без проверки свободного места (клетка всё равно непроходима)
+    for (let k = 0; k < rubble; k++) local.props.push({ type: 'rock', x: +rng.range(-38, 38).toFixed(2), z: +rng.range(-26, 26).toFixed(2), s: +rng.range(0.8, 2.2).toFixed(2) });
+    return { ...def, props: local.props };
+  }
   const camp = def.biome === 'camp';
   add(camp ? 4 : 10, () => ({ type: 'tree', x: +rng.range(-36, 36).toFixed(2), z: +rng.range(-25, 25).toFixed(2) }));
   add(camp ? 6 : 18, () => ({ type: 'rock', x: +rng.range(-36, 36).toFixed(2), z: +rng.range(-25, 25).toFixed(2), s: +rng.range(0.5, 1.4).toFixed(2) }));
@@ -67,3 +77,9 @@ export const ZONE_CHUNKS = Object.fromEntries(Object.entries(MAP).map(([key, cel
   return [`${d.cx}_${d.cy}`, d];
 }));
 export const START_CELL = DB.zone.starts[0];
+export const CAPITAL_CELLS = DB.zone.capitals;
+// Точка появления: в центре клетки, чуть южнее (на площади перед постройками).
+for (const key of [START_CELL, ...Object.values(CAPITAL_CELLS)]) {
+  const { cx, cy } = cellToChunk(key), d = ZONE_CHUNKS[`${cx}_${cy}`];
+  if (d) { d.spawnPoint = { x: 0, z: 4 }; d.respawnPoint = { x: 0, z: 4 }; }
+}
