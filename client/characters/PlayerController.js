@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { makeHuman, animModel, attachWeapon } from './models.js';
-import { PLAYER_VISUAL } from './visuals.js';
+import { PLAYER_VISUAL, heroLook } from './visuals.js';
+import { attachHeroSprite, removeHeroSprite, hasHeroSprite } from './heroSprite.js';
 import { CLIENT_CONFIG } from '../config.js';
 import { worldToChunk, chunkKey } from '../../core/world/ChunkCoords.js';
 
@@ -31,6 +32,14 @@ export class PlayerController {
     this.mesh.position.set(x, 0, z);
     this.target = null;
     this.pendingDoor = null;
+  }
+
+  // Облик по Семье (только графика). Нет спрайта — остаётся low-poly модель.
+  setLook(familyId) {
+    if (this.lookId === familyId) return;
+    this.lookId = familyId;
+    const look = heroLook(familyId);
+    if (look && hasHeroSprite(look.key)) attachHeroSprite(this.mesh, look); else removeHeroSprite(this.mesh);
   }
 
   setWeapon(id) { if (this.mesh.userData.wpnId !== id) attachWeapon(this.mesh, id); }

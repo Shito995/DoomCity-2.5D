@@ -153,6 +153,7 @@ export class RenderEngine {
 
   flash(obj) {
     obj.traverse(m => {
+      if (m.isSprite) { m.material.color.setHex(0xff6060); setTimeout(() => m.material.color.setHex(0xffffff), 160); }
       if (m.isMesh && m.material.emissive) {
         const mt = m.material;
         if (mt.userData.em === undefined) mt.userData.em = mt.emissive.getHex();

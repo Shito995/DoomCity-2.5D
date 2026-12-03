@@ -75,3 +75,4 @@ canvas{display:block}
 #debug table{width:100%;border-collapse:collapse;margin-top:3px}
 #debug td{border-top:1px solid #1d2b22;padding:2px 3px;vertical-align:top;word-break:break-all}
 #debug td:first-child{color:#fd8;white-space:nowrap}
+#debugLook { margin-left: 8px; background: #2a231c; color: #e8d9b8; border: 1px solid #6b5636; border-radius: 6px; font-size: 12px; padding: 2px 4px; }

@@ -29,8 +29,8 @@ export class GameClient {
     const render = this.render = new RenderEngine(document.body);
     const hud = this.hud = new Hud();
     const modal = this.modal = new Modal();
-    new DebugPanel(api, { enabled: this.debugEnabled });
-    api.on('player', (p) => { hud.update(p); this.player?.setWeapon(p.weapon.id); });
+    new DebugPanel(api, { enabled: this.debugEnabled, look: { get: () => this.lookOverride(), set: (id) => this.setLookOverride(id) } });
+    api.on('player', (p) => { hud.update(p); this.player?.setWeapon(p.weapon.id); this.applyLook(); });
 
     this.monsters = new MonsterView({ render, world: null });
     const world = this.world = new ChunkManager({ api, render, monsters: this.monsters });
@@ -48,13 +48,14 @@ export class GameClient {
     this.combat = new CombatController({ api, render, monsters: this.monsters, player, ui });
     this.combat.onEnd = (result, info) => this.onCombatEnd(result, info);
     this.buildings = new BuildingUI({ api, modal, toast });
-    this.character = new CharacterUI({ api, modal, toast });
+    this.character = new CharacterUI({ api, modal, toast, look: () => this.currentLook() });
 
     const init = await api.init();
     if (!init.ok) { toast(init.error.message); return; }
     const loc = init.data.location;
     player.teleport(loc.x, loc.z);
     player.setWeapon(api.player.weapon.id);
+    this.applyLook();
     render.setFocus(player.position, true);
     render.setOcclusionTarget(player.mesh);
     await world.update(loc.x, loc.z);
@@ -136,5 +137,14 @@ export class GameClient {
       <p>🍺 В <b>Охотничьем пабе</b> можно подлечиться, взять работу и расспросить о Городе и Семьях. 🛒 В <b>«Большом калибре»</b> — оружие, броня, патроны и аптечки. 📍 — описание места.</p>
       <p>☠ Ворота на севере ведут на <b>Голую землю</b>: Крысятник, бродячие псы и логово арахноящеров. Бой пошаговый по клеткам: у тебя есть <b>очки действий (ОД)</b> на ход — трать их на шаги, удары, выстрелы и аптечки, потом жми «Закончить ход».</p>
       <p>🐞 — режим отладки: журнал запросов и расчётов формул.</p>` + button('close', '▶ Начать'));
+  }
+
+  // Облик героя: Семья из состояния игры (когда появится выбор Семьи) либо тестовый облик из 🐞.
+  lookOverride() { try { const v = localStorage.getItem('doomcity_look'); return v ? Number(v) : null; } catch { return null; } }
+  currentLook() { return this.lookOverride() ?? this.api.player?.family ?? null; }
+  applyLook() { this.player?.setLook(this.currentLook()); }
+  setLookOverride(id) {
+    try { id ? localStorage.setItem('doomcity_look', String(id)) : localStorage.removeItem('doomcity_look'); } catch {}
+    this.applyLook();
   }
 }

@@ -1,15 +1,27 @@
 import { esc } from './Modal.js';
+import { HERO_LOOKS } from '../characters/visuals.js';
+import { FAMILIES } from '../../data/registry.js';
 
 // Режим отладки: журнал вызовов API, входные параметры и результаты формул.
 // Включается кнопкой 🐞 или параметром ?debug=1 в адресе.
 export class DebugPanel {
-  constructor(api, { enabled = false } = {}) {
+  constructor(api, { enabled = false, look = null } = {}) {
     this.api = api;
+    this.look = look;
     this.root = document.getElementById('debug');
     this.btn = document.getElementById('bDebug');
     this.open = enabled;
     this.btn.onclick = () => { this.open = !this.open; this.render(); };
     document.getElementById('debugClose').onclick = () => { this.open = false; this.render(); };
+    if (look) {
+      const sel = document.createElement('select');
+      sel.id = 'debugLook';
+      sel.title = 'Облик героя (только графика, Семья в игре не меняется)';
+      sel.innerHTML = '<option value="">облик: новичок</option>' + Object.keys(HERO_LOOKS).map(id => `<option value="${id}">облик: ${esc(FAMILIES[id]?.name || id)}</option>`).join('');
+      sel.value = look.get() ?? '';
+      sel.onchange = () => look.set(sel.value ? Number(sel.value) : null);
+      document.getElementById('debugInfo').after(sel);
+    }
     api.on('call', () => { if (this.open) this.render(); });
     this.render();
   }

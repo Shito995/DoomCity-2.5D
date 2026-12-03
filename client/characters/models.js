@@ -82,6 +82,7 @@ export function makeArachno(spikes = false) {
 
 export function animModel(m, moving, ph) {
   const u = m.userData, s = moving ? Math.sin(ph) : 0, k = moving ? 1 : 0;
+  if (u.sprite) { u.sprite.position.y = u.sprite.userData.baseY + (moving ? Math.abs(s) * 0.07 : 0); return; }
   if (u.kind === 'human') { u.lL.rotation.x = s * 0.6; u.lR.rotation.x = -s * 0.6; u.aL.rotation.x = -s * 0.5; u.aR.rotation.x = s * 0.5 * k; }
   else if (u.kind === 'dog') u.legs.forEach((l, i) => { l.rotation.x = (i % 3 === 0 ? s : -s) * 0.7; });
   else if (u.kind === 'rat') u.body.position.y = 0.38 + Math.abs(s) * 0.06;

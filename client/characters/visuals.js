@@ -10,6 +10,13 @@ export const MONSTER_VISUALS = {
   600148: { emoji: '🦂', art: 'enemy_arachno_spiked', model: 'arachno', spikes: true, scale: 1.15, speed: 2.8 } // Шипастый арахноящер
 };
 export const PLAYER_VISUAL = { emoji: '🧍', art: 'hero', colors: { jacket: 0x3d4a2e, pants: 0x3a3630, skin: 0xc99a78, hair: 0x2a1d14, pack: 0x5a4630 } };
+// Облик героя по Семье (faction_id 1…5). sprite — рисованный спрайт из assets/sprites/,
+// portrait — из assets/portraits/. null — Семьи ещё нет (новичок), low-poly модель.
+// faces — куда смотрит герой на картинке *_front.png.
+export const HERO_LOOKS = {
+  5: { key: 'hero_5', portrait: 'hero_5', height: 2.35, aspect: 249 / 512, faces: 'left' }  // Полиция (арт GPT)
+};
+export const heroLook = (familyId) => HERO_LOOKS[familyId] || null;
 export const monsterVisual = (id) => MONSTER_VISUALS[id] || { emoji: '👾', art: null, model: 'rat', speed: 2.5 };
 
 // Иконки и 3D-вид предметов по оригинальным ID.
