@@ -53,6 +53,17 @@
 | Столица Семьи (`game.respawn`, city 0), квартал (`map.faction_owner`) | чанки кварталов, `_homeChunk` | ✅ |
 | ОД моба: max(10, 10 + ловкость) | `_mobUnit` | ✅ |
 | Поле боя 10×7, непрерывные координаты | `CombatEngine` (x, y дробные) | ✅ |
+| Ремонт (`RepairCalculator::normal`) | `BuildingSystem.repairCost` | ✅ сверено с PHP, `tests/parity010.test.js` |
+| Хранилище (`BankPlaceRules`, `bank_place_cost`) | `bank`, `bank_buy`: 10 + 2 за аренду, до 40 | ✅ |
+| Сумка (`Stage5Rules::BASE_BAG_CAPACITY`, `slot_add`, слот 1000) | `InventorySystem.bagCapacity/canFit/assertFit` | ✅ |
+| Добыча без места теряется (`CombatService::claimDrops`, `com_mob.pm:3147`) | `CombatEngine._kill` → `loot.lost` | ✅ |
+| Награда-предмет задания без проверки места (`QuestEngine::grantItem`) | `QuestSystem._giveItem` | ✅ |
+| Популяция клетки (`mob_attack_FULL`, `MobPopulationCalculator`) | `GameEngine._popState/_regenPop/_spawnGroup` | ✅ |
+| Сила мобов (`mob_load`, `mob_force`) | `CombatEngine._mobUnit` | ✅ |
+| Лабиринт (`LabyrinthLayout`, `com_building_ruin.pm`) | `RuinSystem` | ✅ сверено с PHP |
+| Рыбалка (`FishingCalculator`, `BuildingService`) | `FishingSystem` | ✅ формулы сверены с PHP; подписи кнопок — ⚠ наши |
+| Умения: очки, изучение, `perk_building` | `PerkSystem` | ✅ |
+| Бонусы Семьи и звания по рейтингу (`game.bonus`, `game.rank`) | `familyBonuses`, `rankOf` | ✅ |
 
 ## Функции и экраны
 | Оригинал (шаблон / действие) | Новая версия (API / модуль) | Статус |
@@ -74,13 +85,16 @@
 | Меткость, уворот, шанс, дистанция | `combatMath.js` | ✅ по `CombatFormulaCalculator.php` |
 | `building/hospital` | лечение, амнезия умений; прочее — Online | ✅ |
 | `building/auct` (аукцион) | свои лоты с 10 ур.; покупка — Online | 🟡 |
-| `building/workshop` (ремонт) | ремонт (⚠ цена тестовая) | 🟡 |
+| `building/workshop` (ремонт) | ремонт по `RepairCalculator` | ✅ |
 | `building/training` | Online (респекты) | 🟡 |
-| Магазины, ломбарды | `BuildingSystem` (shop 1000437) | 🟡 ассортимент тестовый |
+| Магазины, ломбарды | `EconomySystem`, `TradeUI` (количество, категории, поиск, сортировка) | ✅ |
+| `item_list`, `item_info2`, `loc_item_list` | `CharacterUI` (кукла, сумка, земля), `ItemCard` | ✅ (разделение стопки — нет в оригинале, см. OPEN_QUESTIONS) |
+| `game/image/item`, `game/image/wall/char/av_3_*` | `assets/items`, `assets/mobs`, `assets/mobs-big` | ✅ 450 предметов, 57 мобов |
+| `building/ruin` (лабиринт), `building/fishing` | `RuinSystem`, `FishingSystem` | ✅ |
 
 | `quest/*` (задания) | `QuestSystem`, `QuestUI` | ✅; вендетта и наёмники — Online |
 | `auth/join_faction.tmpl` (выбор Семьи) | `FactionUI` (`getFactionStatus`, `chooseFaction`) | ✅ |
-| `perk/*` | — | ⬜ (пункт 5) |
+| `perk/*` (`perk_info`, `perk_building`) | `PerkSystem`, вкладка «Умения» | ✅ |
 | `main/stat_and_skill.tmpl` характеристики | `CharacterSystem` (ловкость, сообр., навык, маскировка) | 🟡 часть, тестовые числа |
 | Чат, почта, торговля, кланы, казино | — | ⬜ нужен сервер |
 | Регистрация и вход (`auth/*`) | — | ⬜ на стороне PHP |

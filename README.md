@@ -11,6 +11,7 @@ npm run dev               # http://localhost:5173 (с --host — доступн�
 npm test                  # автотесты игровых механик
 npm run parity            # сверка боевых формул с PHP-оригиналом и боя с формулами
 npm run sim:newbie        # прохождение новичка 1 → 15 через GameAPI
+npm run import:images     # картинки предметов и мобов оригинала → assets/ (нужны исходники игры)
 npm run build             # сайт в dist/ (игра + редактор)
 npm run build:standalone  # один файл dist-standalone/index.html для телефона
 ```
@@ -23,10 +24,10 @@ client/      графический клиент: engine/ world/ characters/ com
 core/        игровая логика без графики: formulas/ systems/ world/, GameEngine, GameAPI
 adapters/    local/ (тест с ботами), php/ (сервер оригинала + пример api.php)
 data/        оружие, броня, монстры, задания, магазины, чанки, баланс
-assets/      models/ textures/ portraits/ sounds/
+assets/      items/ mobs/ mobs-big/ (картинки оригинала), models/ textures/ portraits/ sounds/
 editor/      редактор карты и чанков (заготовка)
 tests/       автотесты (vitest)
-docs/        ARCHITECTURE.md, API.md, COMBAT.md, QUESTS.md, NEWBIE_SIM.md, DATA.md, MAPPING.md, PHP_INTEGRATION.md, TESTING.md
+docs/        ARCHITECTURE.md, API.md, COMBAT.md, QUESTS.md, NEWBIE_SIM.md, DATA.md, MAPPING.md, OPEN_QUESTIONS.md, PHP_INTEGRATION.md, TESTING.md
 ```
 
 ## Публикация

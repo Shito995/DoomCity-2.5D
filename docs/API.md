@@ -43,6 +43,19 @@
 | questGive(id) | quest.give | `{questId}` | `{quests}` + events — шаг «отдать» (тип 3) |
 | questChoose(id, turn) | quest.choose | `{questId, turn}` | `{quests}` + events — шаг выбора (155) |
 
+| getInventory() | item.list | — | `{inventory: {slots, bag, bagUsed, bagCapacity, ground, weight, maxWeight, money}}` |
+| itemInfo(itemId, state) | item.info | `{itemId, state}` | `{card}` — описание, характеристики, требования, бонусы, атаки, сравнение с надетым |
+| equipItem(itemId) | item.equip | `{itemId}` | `{inventory}` |
+| unequipItem(slot) | item.remove | `{slot}` | `{inventory}` — ошибка, если в сумке нет места |
+| loadWeapon() / unloadWeapon() | item.load / item.unload | — | `{inventory}` |
+| discardItem(itemId, n) | item.discard | `{itemId, n}` | `{inventory}` — вещь ложится на землю клетки (`loc_item`) |
+| pickUpItem(uid) | item.pickup | `{uid}` | `{inventory}` |
+| getPerks() | perk.list | — | `{perks: [{perkId, name, kind, need, have, canLearn, why, taught}], points}` |
+
+Действия построек (`buildingAction`): `buy`/`sell` (`arg: "itemId:n"`), `repair`, `bank`, `bank_put`, `bank_take`, `bank_buy`,
+`perk_learn`, `ruin_enter`, `ruin_go` (номер прохода), `ruin_exit`, `fish_start`, `fish_range`, `fish_tease`, `fish_jerk`, `fish_reel`, `fish_release`, `fish_cancel`.
+Ошибка `НЕТ СВОБОДНОГО МЕСТА` — когда вещь не помещается в сумку.
+
 `enterBuilding` и `buildingAction` возвращают события заданий (`questTaken`, `questStep`, `questReward`, `questDone`).
 `buildingAction` может вернуть `combat` (бой в руине) или `location` (переход по туннелю). Подробно — [QUESTS.md](QUESTS.md).
 | labInfo() | lab.info | — | `{lab: {mobs, weapons, armor, ammo, drinks, perks, factions, attacks}}` — режим теста боя |
