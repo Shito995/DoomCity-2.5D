@@ -17,7 +17,7 @@ const adapter = usePhp
   : new LocalGameAdapter({ storage: safeLocalStorage(), seed: params.has('seed') ? +params.get('seed') : Date.now() });
 
 const api = new GameAPI(adapter);
-const client = new GameClient({ api, debug: params.has('debug') });
+const client = new GameClient({ api, debug: params.has('debug'), lab: params.has('lab') });
 window.__doomcity = { api, client }; // для отладки из консоли браузера и автотестов
 
 client.start().catch(e => {

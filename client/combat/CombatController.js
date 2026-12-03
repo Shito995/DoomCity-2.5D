@@ -1,6 +1,7 @@
 import { CombatView } from './CombatView.js';
 import { CombatUI } from './CombatUI.js';
 import { eventText } from './eventText.js';
+import { makeMonsterModel } from '../characters/models.js';
 
 // CombatController — связывает API, графику боя и панель боя.
 // Порядок всегда один: действие игрока → запрос в API → события → анимации → новый снимок.
@@ -35,13 +36,38 @@ export class CombatController {
     });
     this.starting = false;
     if (!res.ok) { this.monsters.stun(monsterId, 3); this.ui.toast(res.error.message); return; }
-    const s = res.data.combat;
     const meshes = new Map([['player', this.player.mesh]]);
-    for (const u of s.units) {
+    for (const u of res.data.combat.units) {
       if (u.kind !== 'monster') continue;
       const it = this.monsters.get(u.id);
       if (it) { it.inCombat = true; meshes.set(u.id, it.mesh); }
     }
+    this._begin(res, meshes);
+  }
+
+  // Режим тестирования: бой с любыми мобами оригинала прямо на месте игрока (модели временные).
+  async startLab(setup) {
+    if (this.active) return;
+    this.starting = true;
+    const pos = this.player.position;
+    const res = await this.api.labStartCombat({ ...setup, anchor: { x: +pos.x.toFixed(2), z: +pos.z.toFixed(2) } });
+    this.starting = false;
+    if (!res.ok) { this.ui.toast(res.error.message); return; }
+    const meshes = new Map([['player', this.player.mesh]]);
+    this.labMeshes = [];
+    for (const u of res.data.combat.units) {
+      if (u.kind !== 'monster') continue;
+      const m = makeMonsterModel(u.type);
+      this.render.scene.add(m);
+      this.labMeshes.push(m);
+      meshes.set(u.id, m);
+    }
+    this.labReturn = { x: pos.x, z: pos.z };
+    this._begin(res, meshes);
+  }
+
+  _begin(res, meshes) {
+    const s = res.data.combat;
     this.snapshot = s;
     this.player.enabled = false;
     this.view.enter(s, meshes);
@@ -50,7 +76,7 @@ export class CombatController {
     this.render.setViewShift(true);
     this.ui.setExploreUi(false);
     this.panel.show();
-    for (const ev of res.events) this.panel.log(eventText(ev, this.nameOf));
+    for (const ev of res.events) this.panel.event(ev, this.nameOf);
     this.timer = s.secondsLeft;
     this.refresh();
   }
@@ -74,15 +100,18 @@ export class CombatController {
     }
     await this.view.play(res.events, {
       onEvent: (ev) => {
-        this.panel.log(eventText(ev, this.nameOf));
+        this.panel.event(ev, this.nameOf);
         if (ev.type === 'defeat') this.lastDefeat = ev;
-        if (ev.type === 'levelUp') this.ui.toast(`⬆ Новый уровень ${ev.lvl}! +${ev.gains.maxHp} ❤ макс, +${ev.gains.str} к силе`);
+        if (ev.type === 'levelUp') this.ui.toast(`⬆ Новый уровень ${ev.lvl}!`);
+        if (ev.type === 'itemBroken') this.ui.toast(eventText(ev, this.nameOf));
       }
     });
     this.snapshot = res.data.combat;
     this.timer = this.snapshot.secondsLeft;
     this.busy = false;
     this.refresh();
+    // убегающий не действует: раунды идут сами, пока не закончится побег
+    if (this.snapshot.escapeRounds != null && !this.snapshot.result) setTimeout(() => this.run(this.api.combatEndTurn()), 500);
     return res;
   }
 
@@ -90,7 +119,10 @@ export class CombatController {
     if (this.busy || !this.snapshot) return;
     const api = this.api;
     switch (a.id) {
-      case 'attack': return this.run(api.combatAttack(a.index, this.snapshot.targetId));
+      case 'attack': return this.run(api.combatAttack(a.slot, this.snapshot.targetId, a.hand));
+      case 'equip': return this.run(api.combatEquip(a.itemId));
+      case 'perk': return this.run(api.combatPerk(a.perkId));
+      case 'unload': return this.run(api.combatUnload());
       case 'approach': return this.run(api.combatApproach(a.targetId));
       case 'retreat': return this.run(api.combatRetreat(a.targetId));
       case 'cancel': return this.run(api.combatCancelLast());
@@ -107,11 +139,14 @@ export class CombatController {
     if (!s || this.busy || s.phase !== 'player' || s.result) return;
     const unitId = this.view.pickUnit(x, y);
     if (unitId) return this.run(this.api.combatSelectTarget(unitId));
-    const cell = this.view.pickCell(x, y);
-    if (!cell) return;
-    const u = s.units.find(u => !u.dead && u.kind === 'monster' && u.i === cell.i && u.j === cell.j);
-    if (u) return this.run(this.api.combatSelectTarget(u.id));
-    return this.run(this.api.combatMove(cell.i, cell.j));
+    const p = this.view.pickPoint(x, y);
+    if (!p) return;
+    const near = s.units.find(u => !u.dead && u.kind === 'monster' && Math.hypot(u.x - p.x, u.y - p.y) < 0.6);
+    if (near) return this.run(this.api.combatSelectTarget(near.id));
+    // шаг (ba=52) в сторону нажатой точки от позиции «после плана»
+    const angle = Math.atan2(p.y - s.planPos.y, p.x - s.planPos.x) * 180 / Math.PI;
+    if (Math.hypot(p.y - s.planPos.y, p.x - s.planPos.x) < 0.2) return;
+    return this.run(this.api.combatMove(+angle.toFixed(1)));
   }
 
   update(dt) {
@@ -131,7 +166,9 @@ export class CombatController {
     const res = await this.api.finishCombat();
     this.busy = false;
     if (!res.ok) { this.panel.log('🚫 ' + res.error.message); return; }
-    for (const u of s.units) {
+    for (const m of this.labMeshes || []) this.render.scene.remove(m);
+    this.labMeshes = null;
+    for (const u of res.data.lab ? [] : s.units) {
       if (u.kind !== 'monster') continue;
       const it = this.monsters.get(u.id);
       if (!it) continue;
@@ -146,14 +183,15 @@ export class CombatController {
     this.render.setViewShift(false);
     const loc = res.data.location;
     this.player.mesh.rotation.z = 0;
-    if (res.data.result === 'lose') {
+    if (res.data.lab && this.labReturn) { this.player.teleport(this.labReturn.x, this.labReturn.z); this.labReturn = null; }
+    else if (res.data.result === 'lose') {
       this.player.teleport(loc.x, loc.z);
       this.render.setFocus(this.player.position, true);
     }
     this.player.enabled = true;
     this.render.setFocus(this.player.position);
     this.ui.setExploreUi(true);
-    this.onEnd?.(res.data.result, { snapshot: s, defeat: this.lastDefeat });
+    this.onEnd?.(res.data.result, { snapshot: s, defeat: this.lastDefeat, lab: !!res.data.lab });
     this.lastDefeat = null;
   }
 }

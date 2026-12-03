@@ -8,6 +8,7 @@ import { MonsterView } from './characters/MonsterView.js';
 import { CombatController } from './combat/CombatController.js';
 import { Hud } from './ui/Hud.js';
 import { Modal, button, esc } from './ui/Modal.js';
+import { LabUI } from './ui/LabUI.js';
 import { BuildingUI } from './ui/BuildingUI.js';
 import { CharacterUI } from './ui/CharacterUI.js';
 import { FactionUI } from './ui/FactionUI.js';
@@ -19,9 +20,10 @@ const $ = (id) => document.getElementById(id);
 
 // GameClient — собирает графический клиент из модулей. Вся игровая логика — за GameAPI.
 export class GameClient {
-  constructor({ api, debug = false }) {
+  constructor({ api, debug = false, lab = false }) {
     this.api = api;
     this.debugEnabled = debug;
+    this.openLab = lab;
   }
 
   async start() {
@@ -51,6 +53,8 @@ export class GameClient {
     this.combat.onEnd = (result, info) => this.onCombatEnd(result, info);
     this.buildings = new BuildingUI({ api, modal, toast });
     this.character = new CharacterUI({ api, modal, toast, look: () => this.currentLook() });
+    this.lab = new LabUI({ api, modal, toast, onFight: (setup) => this.combat.startLab(setup) });
+    $('bLab').onclick = () => { if (!this.combat.active && !this.faction.active) this.lab.open(); };
     this.faction = new FactionUI({ api, modal, toast, onJoined: (loc) => this.onFactionJoined(loc) });
 
     const init = await api.init();
@@ -73,6 +77,7 @@ export class GameClient {
     $('bLoc').onclick = () => { if (!this.combat.active && !this.faction.active) this.showLocation(); };
     render.setDistance(CLIENT_CONFIG.cameraDistance);
     this.intro = init.data.intro || null;
+    if (this.openLab) setTimeout(() => this.lab.open(), 400);   // ?lab=1 — сразу экран тестирования боя
 
     let pollT = 0;
     render.onUpdate((dt, t) => {
@@ -113,9 +118,12 @@ export class GameClient {
     if (g) { P.goTo(g.point); this.ambient.showMarker(g.point); }
   }
 
-  onCombatEnd(result, { defeat }) {
-    if (result === 'lose' && defeat) {
-      this.modal.show(`<h2>💀 Вас вырубили</h2><p>Очнулись вы уже в лагере. Кто-то притащил вас с острова.</p><p>После смерти боевые навыки слабеют: <b>−${defeat.skillLoss}</b> к каждому. Здоровье: ${defeat.hp}.</p>` + button('close', 'Встать и идти дальше'));
+  onCombatEnd(result, { defeat, lab }) {
+    if (lab) { toast({ win: '⚔ Тест: победа', lose: '⚔ Тест: поражение', fled: '⚔ Тест: побег' }[result] || '⚔ Тест окончен'); setTimeout(() => this.lab.open(), 300); }
+    else if (result === 'lose' && defeat) {
+      const lost = (defeat.lostItems || []).map(i => esc(i.name)).join(', ');
+      this.modal.show(`<h2>💀 Вас убили</h2><p>Очнулись вы на точке возрождения. Здоровье восстанавливается само — понемногу каждые 10 секунд.</p>
+        <p>Шок после смерти: <b>${defeat.shockSeconds} сек</b> — ОД и броня на треть меньше.</p>${lost ? `<p>Потеряно: <b>${lost}</b></p>` : ''}` + button('close', 'Встать и идти дальше'));
     }
     this.world.update(this.player.position.x, this.player.position.z);
   }
