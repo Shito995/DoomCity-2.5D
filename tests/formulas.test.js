@@ -21,59 +21,27 @@ describe('FormulaEngine — формулы оригинала', () => {
     expect(f.hpPerTick({ con: 36.625, level: 2 })).toBe(9);
   });
 
-  it('меткость: сжатие выше 100 и «суровая точность» выше 150', () => {
+  it('боевая математика — в combatMath.js (сверка с PHP — tests/parity.test.js); через calc попадает в журнал', () => {
     const f = F();
-    const a = f.accuracy({ skill: 23, dex: 56.25, level: 2, attackAcc: 1.5 });
-    const mult = Math.min(((200 + 56.25) / 300) * ((175 + 2) / 250), 2);
-    expect(a.accuracy).toBeCloseTo(73 * mult * 1.5, 3);
-    expect(a.overflow).toBe(0);
-    const hi = f.accuracy({ skill: 120, dex: 200, level: 60, attackAcc: 2 });
-    expect(hi.accuracy).toBeLessThan(hi.accuracy + 1);
-    expect(hi.overflow).toBeGreaterThan(0);
+    expect(f.calc('evasion', 5, 56.25, 37.25, 2)).toBeCloseTo(24.873355745355564, 12); // значение из php_game
+    expect(f.takeTraces()).toEqual([{ formula: 'evasion', inputs: [5, 56.25, 37.25, 2], result: f.quiet('evasion', 5, 56.25, 37.25, 2) }]);
   });
 
-  it('уворот ограничен 95, шанс попадания — 90%', () => {
+  it('пирамида навыков (CombatExperienceCalculator): место среди боевых навыков, до 15 ур. ×5, b_exp_speed', () => {
     const f = F();
-    expect(f.evasion({ mask: 120, dex: 400, luck: 400, level: 100 })).toBeLessThanOrEqual(95);
-    expect(f.hitChance({ range: 1.2, accuracy: 500, overflow: 50, evasion: 0 })).toBe(0.9);
-    expect(f.hitChance({ range: 1, accuracy: 60, overflow: 0, evasion: 50 })).toBe(0.3);
+    expect(f.pyramid(START_SKILLS, 1, 2)).toBe(5);
+    expect(f.pyramid(START_SKILLS, 7, 2)).toBe(0.8 * 5);
+    expect(f.pyramid(START_SKILLS, 1, 20)).toBe(1);
+    expect(f.pyramid(START_SKILLS, 1, 20, 0.5)).toBe(1.5);
+    expect(f.pyramid(START_SKILLS, 9, 2)).toBe(1);          // прикладной навык: без ×5
   });
 
-  it('дальность: контактное оружие — 1.2 вплотную, огнестрел — пик на середине дальности', () => {
+  it('шок после смерти и ночной множитель', () => {
     const f = F();
-    expect(f.rangeCoefficient({ skillId: 1, distance: 0.5, weaponRange: 1 })).toBe(1.2);
-    expect(f.rangeCoefficient({ skillId: 1, distance: 1, weaponRange: 1 })).toBeCloseTo(0.72, 4);
-    const near = f.rangeCoefficient({ skillId: 3, distance: 0.5, weaponRange: 3 });
-    const mid = f.rangeCoefficient({ skillId: 3, distance: 1, weaponRange: 3 });
-    expect(mid).toBeGreaterThan(near);
-    expect(f.rangeCoefficient({ skillId: 3, distance: 5, weaponRange: 3 })).toBe(0);
-  });
-
-  it('урон: max = урон оружия × бонус атаки; min от навыка, в контактном бою — и от силы', () => {
-    const f = F();
-    const r = f.damageRange({ weaponDam: 70, attackDam: 1.2, skillId: 1, skill: 23, str: 38.5, isMob: false });
-    expect(r.max).toBeCloseTo(84, 4);
-    expect(r.min).toBeCloseTo(23 / 150 * 38.5 / 70 * 84, 3);
-    const mob = f.damageRange({ weaponDam: 20, skillId: 1, skill: 25, str: 35, isMob: true });
-    expect(mob.min).toBeCloseTo(25 / 150 * 20, 4);
-  });
-
-  it('броня: процент и безусловная часть; крит пробивает процент', () => {
-    const f = F();
-    expect(f.mitigate({ damage: 100, armorPercent: 10, armorFlat: 0, crit: false, targetIsMob: true }).damage).toBe(90);
-    expect(f.mitigate({ damage: 100, armorPercent: 10, armorFlat: 0, crit: true, targetIsMob: true }).damage).toBe(100);
-    expect(f.mitigate({ damage: 100, armorPercent: 0, armorFlat: 40, crit: false, targetIsMob: true }).damage).toBe(45); // не меньше 45%
-  });
-
-  it('рост навыков: дельта уровней, пирамида, «халява» новичка', () => {
-    const f = F();
-    expect(f.levelDelta(2, 2)).toBe(5);
-    expect(f.levelDelta(20, 2)).toBe(10);
-    expect(f.levelDelta(1, 20)).toBe(0);
-    expect(f.pyramid(START_SKILLS, 1)).toBe(1);
-    expect(f.pyramid(START_SKILLS, 7)).toBe(0.8);
-    expect(f.skillGain({ damage: 50, oppLevel: 2, ownLevel: 2, luck: 37.25, current: 23, pyramid: 1, skillId: 1 })).toBeCloseTo(50 * 5 * 37.25 / 100 / (3 * 19 * 20), 4);
-    expect(f.skillGain({ damage: 50, oppLevel: 1, ownLevel: 30, luck: 37, current: 23, pyramid: 1, skillId: 1 })).toBe(0);
+    expect(f.deathShockSeconds({ con: 36.6, level: 2 })).toBeCloseTo((111 - 36.6) * 1 * 0.5, 6);
+    expect(f.deathShockSeconds({ con: 36.6, level: 20 })).toBeCloseTo((111 - 36.6) * 4 * 0.5, 6);
+    expect(f.nightMultiplier(new Date(2026, 0, 1, 3))).toBe(2);
+    expect(f.nightMultiplier(new Date(2026, 0, 1, 12))).toBe(1);
   });
 
   it('смерть стоит 0.05 боевого навыка (меньше после 70 уровня)', () => {
@@ -93,8 +61,8 @@ describe('FormulaEngine — формулы оригинала', () => {
   it('каждый расчёт попадает в журнал для режима отладки', () => {
     const f = F();
     f.maxHp({ con: 30, level: 1 });
-    f.rollHit(0.5);
-    expect(f.takeTraces().map(t => t.formula)).toEqual(['maxHp', 'rollHit']);
+    f.calc('distance', 0, 0, 3, 4);
+    expect(f.takeTraces().map(t => t.formula)).toEqual(['maxHp', 'distance']);
     expect(f.takeTraces()).toEqual([]);
   });
 });

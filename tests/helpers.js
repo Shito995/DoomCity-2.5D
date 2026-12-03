@@ -7,10 +7,10 @@ export function makeEngine(seed = 42) {
   return { engine, clock };
 }
 
-// Бой «в чистом поле»: без препятствий, монстры заданы вручную.
-export function makeCombat(engine, monsters, { playerPos = { x: 0, z: 0 } } = {}) {
+// Бой на поле 10×7: монстры заданы вручную, distance — начальная дистанция (как в режиме тестирования).
+export function makeCombat(engine, monsters, { distance = 3 } = {}) {
   const ce = engine.combatEngine;
-  const { combat, events } = ce.create({ char: engine.char, playerPos, monsters, isBlocked: () => false });
+  const { combat, events } = ce.create({ char: engine.char, monsters, options: { distance } });
   return { ce, cb: combat, events, char: engine.char };
 }
 

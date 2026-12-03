@@ -67,6 +67,7 @@ describe('GameAPI + LocalGameAdapter', () => {
     if (!s.result) {
       expect(s.turn.flee.enabled).toBe(true);
       s = (await api.combatFlee()).data.combat;
+      for (let k = 0; k < 5 && !s.result; k++) s = (await api.combatEndTurn()).data.combat; // побег длится 3 раунда
     }
     expect(s.result).toBeTruthy();
     const fin = await api.finishCombat();

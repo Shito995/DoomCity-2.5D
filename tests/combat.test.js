@@ -3,217 +3,238 @@ import { makeEngine, makeCombat } from './helpers.js';
 import { BALANCE } from '../data/balance.js';
 import { RULES } from '../data/registry.js';
 
-// mob_id 4 — «Крыса» (game.mob_stat: 60 hp, броня 5, оружие 1003 «Зубы крысы»).
-const rat = (id, x, z, hp = 60) => ({ id, type: 4, hp, x, z });
-const cheb = (a, b) => Math.max(Math.abs(a.i - b.i), Math.abs(a.j - b.j));
+// mob_id 4 — «Крыса» (60 hp, броня 5, «Зубы крысы» 1003, атака 501 «Укус крысы» 20 ОД).
+const rat = (id, hp = 60) => ({ id, type: 4, hp });
+const playUntil = (ce, cb, char, plan, rounds = 30) => { let ev = []; for (let k = 0; k < rounds && !cb.result; k++) { try { plan(); } catch { /* ОД кончились */ } ev = ce.endTurn(cb, char).events; } return ev; };
 
-describe('CombatEngine: раунд = планирование ОД + выполнение (как в оригинале)', () => {
-  it('бой начинается в раунде 1, план пуст, ОД — по формуле оригинала, цель выбрана', () => {
+describe('Поле боя оригинала: 10×7, дробные координаты', () => {
+  it('поле 10×7, бойцы на дробных координатах, дистанция евклидова', () => {
     const { engine } = makeEngine();
-    const { cb, ce, char } = makeCombat(engine, [rat('a', 0, -3)]);
+    const { cb, ce, char } = makeCombat(engine, [rat('a')], { distance: 3 });
     const v = ce.view(cb, char);
-    expect(v).toMatchObject({ round: 1, phase: 'player', ap: 66, maxAp: 66, apUsed: 0, plan: [], targetId: 'a', moveCost: RULES.combat.moveAp });
-    expect(v.grid.n).toBe(BALANCE.combat.gridSize);
-    expect(v.roundSeconds).toBe(RULES.combat.roundSecondsPve);
-    expect(v.actions.filter(a => a.id === 'attack').map(a => [a.label, a.ap])).toEqual([['Порезать', 22], ['Скользящий удар ножа', 21]]);
+    expect(v.field).toMatchObject({ w: 10, h: 7 });
+    expect(v.units[0]).toMatchObject({ x: 2, y: 3.5 });
+    expect(v.units[1].distance).toBeCloseTo(3, 3);
   });
 
-  it('действия только планируются: позиция и здоровье не меняются до «Закончить ход»', () => {
-    const { engine } = makeEngine();
-    const { cb, ce, char } = makeCombat(engine, [rat('a', 0, -5.6)]);
-    const p = ce.player(cb), start = { i: p.i, j: p.j }, hp = cb.units[1].hp;
-    ce.approach(cb, char, { targetId: 'a' });
-    ce.approach(cb, char, { targetId: 'a' });
-    expect({ i: p.i, j: p.j }).toEqual(start);
-    const v = ce.view(cb, char);
-    expect(v.apUsed).toBe(60);
-    expect(v.ap).toBe(6);
-    expect(v.plan.map(a => a.type)).toEqual(['step', 'step']);
-    expect(v.units[1].distance).toBe(cheb(v.planPos, v.units[1]));
-    expect(cb.units[1].hp).toBe(hp);
+  it('без заданной дистанции: боец ниже 5 уровня — твари появляются рядом (com_battle.pm:838)', () => {
+    const { engine } = makeEngine(3);
+    const { cb, ce } = makeCombat(engine, [rat('a'), rat('b')], { distance: null });
+    const p = ce.player(cb);
+    for (const u of ce.alive(cb)) { expect(u.x).toBeLessThanOrEqual(p.x + 1e-9); expect(p.x - u.x).toBeLessThanOrEqual(3); }
   });
 
-  it('«Отменить последнее» убирает действие и возвращает ОД', () => {
+  it('[+] подходит на 1 единицу, шаг по направлению — тоже 1; ОД = MOVE_AP 30', () => {
     const { engine } = makeEngine();
-    const { cb, ce, char } = makeCombat(engine, [rat('a', 0, -4)]);
-    ce.wait(cb, char);
+    const { cb, ce, char } = makeCombat(engine, [rat('a')], { distance: 4 });
     ce.approach(cb, char, { targetId: 'a' });
+    let v = ce.view(cb, char);
+    expect(v.apUsed).toBe(30);
+    expect(v.planPos.x).toBeCloseTo(3, 3);
     ce.cancelLast(cb, char);
-    expect(ce.view(cb, char).plan.map(a => a.type)).toEqual(['wait']);
+    ce.move(cb, char, { angle: 90 });
+    v = ce.view(cb, char);
+    expect(v.planPos).toEqual({ x: 2, y: 4.5 });
+    expect(ce.player(cb).y).toBe(3.5); // до выполнения боец на месте
+  });
+});
+
+describe('Раунд: планирование ОД и порядок выполнения (battle.pm:180-215)', () => {
+  it('ОД бойца по формуле оригинала, «Отменить последнее» возвращает ОД', () => {
+    const { engine } = makeEngine();
+    const { cb, ce, char } = makeCombat(engine, [rat('a')]);
+    const v = ce.view(cb, char);
+    expect(v).toMatchObject({ round: 1, phase: 'player', ap: 66, maxAp: 66, apUsed: 0, plan: [], targetId: 'a', roundSeconds: 120 });
+    ce.wait(cb, char); ce.approach(cb, char, { targetId: 'a' });
+    ce.cancelLast(cb, char);
     expect(ce.view(cb, char).apUsed).toBe(10);
-    ce.cancelLast(cb, char);
-    expect(() => ce.cancelLast(cb, char)).toThrow('Нечего отменять');
+    expect(() => ce.approach(cb, char, { targetId: 'a' }) && ce.approach(cb, char, { targetId: 'a' })).toThrow('Недостаточно ОД');
   });
 
-  it('проверки атаки при планировании: дальность, затем ОД', () => {
-    const { engine } = makeEngine();
-    const { cb, ce, char } = makeCombat(engine, [rat('a', 0, -2.8)]);
-    expect(() => ce.attack(cb, char, { attackIndex: 0 })).toThrow('Слишком далеко');
-    ce.approach(cb, char, { targetId: 'a' });           // 30
-    ce.attack(cb, char, { attackIndex: 0 });            // 22 → 52
-    expect(() => ce.attack(cb, char, { attackIndex: 0 })).toThrow('Нет ОД'); // ещё 22 > 14
+  it('атака ставится в план без проверки дальности (как в оригинале): вне досягаемости коэффициент 0 — промах', () => {
+    const { engine } = makeEngine(2);
+    const { cb, ce, char } = makeCombat(engine, [rat('a')], { distance: 5 });
+    ce.attack(cb, char, { attackSlot: 1 });
+    const ev = ce.endTurn(cb, char).events.find(e => e.type === 'attack' && e.attackerId === 'player');
+    expect(ev.calc.range).toBe(0);
+    expect(ev.chance).toBe(0);
+    expect(ev.hit).toBe(false);
   });
 
-  it('пистолет: план учитывает патроны в оружии и перезарядку из рюкзака', () => {
-    const { engine } = makeEngine();
-    engine.char.weapon = 37; engine.char.clip = 1; engine.char.bag = { 84: 3 }; engine.char.maxAp = 100;
-    const { cb, ce, char } = makeCombat(engine, [rat('a', 0, -3)]);
-    ce.attack(cb, char, { attackIndex: 0 });              // «Пальнуть из пистолета», 1 патрон
-    expect(() => ce.attack(cb, char, { attackIndex: 0 })).toThrow('Нет патронов');
-    ce.reload(cb, char);
-    ce.attack(cb, char, { attackIndex: 0 });
-    expect(ce.view(cb, char).weapon).toMatchObject({ clip: 0, clipMax: 1, ammo: 2 });
-    expect(char.clip).toBe(1); // до выполнения раунда реальное оружие не тронуто
-  });
-
-  it('«Закончить ход»: план выполняется, твари ходят, начинается новый раунд с полными ОД', () => {
+  it('цена действия ±10% и сортировка всех действий по шкале «потрачено ОД / максимум ОД»', () => {
     const { engine } = makeEngine(5);
-    const { cb, ce, char } = makeCombat(engine, [rat('a', 0, -5.6)]);
-    ce.wait(cb, char);
-    const r = ce.endTurn(cb, char);
-    const types = r.events.map(e => e.type);
-    expect(types[0]).toBe('turnEnd');
-    expect(types).toContain('wait');
-    expect(types).toContain('move');
-    expect(types.at(-1)).toBe('roundStart');
-    expect(cb.round).toBe(2);
-    expect(ce.view(cb, char)).toMatchObject({ ap: 66, plan: [] });
+    const { cb, ce, char } = makeCombat(engine, [rat('a')], { distance: 0.5 });
+    ce.attack(cb, char, { attackSlot: 1 }); ce.attack(cb, char, { attackSlot: 1 });
+    const evs = ce.endTurn(cb, char).events.filter(e => e.speed);
+    for (const e of evs) expect(e.cost / e.ap).toBeGreaterThanOrEqual(0.9 - 1e-9), expect(e.cost / e.ap).toBeLessThanOrEqual(1.1 + 1e-9);
+    const speeds = evs.map(e => e.speed[1]);
+    expect(speeds).toEqual([...speeds].sort((a, b) => a - b));
+    expect(evs.some(e => e.attackerId === 'a') && evs.some(e => e.attackerId === 'player')).toBe(true);
   });
 
-  it('если цель отошла — действие не выполняется, ОД всё равно потрачены', () => {
-    const { engine } = makeEngine(7);
-    const { cb, ce, char } = makeCombat(engine, [rat('a', 0, -1.4)]);
-    ce.attack(cb, char, { attackIndex: 0 });
-    cb.units[1].i += 3;
-    const r = ce.endTurn(cb, char);
-    expect(r.events.find(e => e.type === 'fail')).toMatchObject({ unitId: 'player', reason: 'Слишком далеко' });
-  });
-
-  it('удар считается формулами оригинала: меткость, дальность, уворот, шанс, крит, урон, броня', () => {
+  it('удар: меткость → дальность → уворот → шанс → крит → урон → броня; расчёт в событии', () => {
     const { engine } = makeEngine(3);
-    const { cb, ce, char } = makeCombat(engine, [rat('a', 0, -1.4)]);
-    for (let k = 0; k < 3; k++) ce.attack(cb, char, { attackIndex: 0 });
-    const r = ce.endTurn(cb, char);
-    const atk = r.events.find(e => e.type === 'attack' && e.attackerId === 'player');
-    expect(atk.chance).toBeGreaterThan(0);
-    expect(atk.chance).toBeLessThanOrEqual(0.9);
+    const { cb, ce, char } = makeCombat(engine, [rat('a', 500)], { distance: 0.5 });
+    ce.attack(cb, char, { attackSlot: 1 });
+    const ev = ce.endTurn(cb, char).events.find(e => e.type === 'attack' && e.attackerId === 'player');
+    expect(ev.calc).toMatchObject({ distance: 0.5, weaponRange: 1, range: 1.2, skillId: 1 });
+    expect(ev.calc.max).toBeCloseTo(84, 3);                 // Нож «Крысорез» 70 × «Порезать» 1.2
+    expect(ev.calc.armor).toEqual({ percent: 5, flat: 0 }); // броня крысы
     const traced = engine.F.takeTraces().map(t => t.formula);
-    expect(traced).toEqual(expect.arrayContaining(['accuracy', 'rangeCoefficient', 'evasion', 'hitChance', 'rollHit']));
+    expect(traced).toEqual(expect.arrayContaining(['rangeCoefficient', 'accuracy', 'evasion', 'hitProbability', 'criticalProbability', 'maximumDamage', 'minimumDamage', 'mobArmor']));
   });
 
-  it('урон по твари растит навык оружия (нож — «Контактное», навык 1); до 15 уровня в 5 раз быстрее', () => {
-    const { engine } = makeEngine(12);
-    const before = engine.char.skills[1];
-    const { cb, ce, char } = makeCombat(engine, [rat('a', 0, -1.4, 500)]);
-    for (let round = 0; round < 6; round++) { for (let k = 0; k < 3; k++) ce.attack(cb, char, { attackIndex: 0 }); ce.endTurn(cb, char); if (cb.result) break; }
-    expect(char.skills[1]).toBeGreaterThan(before);
-    expect(engine.F.noobMultiplier(2)).toBe(5);
-    expect(engine.F.noobMultiplier(15)).toBe(1);
+  it('ИИ мобов: до 3 шагов подхода, затем атаки, пока хватает ОД (max(10, 10 + ловкость) = 80)', () => {
+    const { engine } = makeEngine(8);
+    const { cb, ce, char } = makeCombat(engine, [rat('a')], { distance: 5 });
+    const evs = ce.endTurn(cb, char).events.filter(e => e.attackerId === 'a' || e.unitId === 'a');
+    const moves = evs.filter(e => e.type === 'move').length;
+    expect(moves).toBeGreaterThan(0);
+    expect(moves).toBeLessThanOrEqual(2); // 80 ОД: 2 шага по 30, на атаку (20) остаётся
+    expect(ce.unit(cb, 'a').apMax).toBe(80);
+  });
+});
+
+describe('Оружие, патроны, руки, бутылки, износ', () => {
+  it('пистолет: каждый выстрел тратит патрон; перезарядка из рюкзака (30 ОД)', () => {
+    const { engine } = makeEngine();
+    const c = engine.char;
+    engine.inv.give(c, engine.inv.item(37)); c.clip = 1; c.clipAmmo = 84; c.bag = { 84: 3 };
+    const { cb, ce, char } = makeCombat(engine, [rat('a')], { distance: 1.5 });
+    ce.attack(cb, char, { attackSlot: 1 });
+    expect(() => ce.attack(cb, char, { attackSlot: 1 })).toThrow('боеприпасов');
+    ce.reload(cb, char);
+    expect(ce.view(cb, char)).toMatchObject({ apUsed: 19 + 30, weapon: { clip: 1, clipMax: 1, ammo: 2 } });
+    ce.endTurn(cb, char);
+    expect(char.clip).toBe(1);        // выстрел + зарядка
+    expect(char.bag[84]).toBe(2);
   });
 
-  it('убийство: добыча по таблице дропа в рюкзак, счётчик, победа; опыта и денег за тварь нет', () => {
-    const { engine } = makeEngine(3);
-    const { cb, ce, char } = makeCombat(engine, [rat('a', 0, -1.4, 1)]);
-    const money = char.money;
-    let types = [];
-    for (let round = 0; round < 15 && !cb.result; round++) {
-      for (let k = 0; k < 3; k++) ce.attack(cb, char, { attackIndex: 0 });
-      types = ce.endTurn(cb, char).events.map(e => e.type);
-    }
-    expect(types).toEqual(expect.arrayContaining(['death', 'victory']));
-    expect(cb.result).toBe('win');
-    expect(char.kills).toBe(1);
-    expect(char.money).toBe(money);
-    expect(engine.F.takeTraces().filter(t => t.formula === 'rollDrop').map(t => t.inputs.itemId)).toEqual([5000, 5007, 5006]);
+  it('износ: удар ножом тратит 1 прочности (weaponStateCost), броня изнашивается от полученного урона', () => {
+    const { engine } = makeEngine(6);
+    const { cb, ce, char } = makeCombat(engine, [rat('a', 5000)], { distance: 0.5 });
+    ce.player(cb).hp = ce.player(cb).maxHp = 99999;        // чтобы боец не умер за время проверки
+    const st = char.weaponState;
+    let hits = 0;
+    for (let k = 0; k < 6; k++) { ce.attack(cb, char, { attackSlot: 1 }); ce.attack(cb, char, { attackSlot: 1 }); hits += ce.endTurn(cb, char).events.filter(e => e.type === 'attack' && e.attackerId === 'player' && e.damage > 0).length; }
+    expect(char.weaponState).toBe(st - hits);
+    expect(Object.values(char.wearState).some(v => v < 30)).toBe(true);
   });
 
-  it('«Бухнуть»: бутылка из рюкзака лечит (навык «Метаболизм»), стоит 35 ОД', () => {
+  it('«Бухнуть»: бутылку надо взять в левую руку (30 ОД), атака на себя (35 ОД) лечит и пьянит', () => {
     const { engine } = makeEngine(4);
-    engine.char.bag = { 94: 1 }; engine.char.hp = 50;
-    const { cb, ce, char } = makeCombat(engine, [rat('a', 0, -5.6)]);
+    engine.char.bag = { 94: 2 }; engine.char.hp = 50;
+    const { cb, ce, char } = makeCombat(engine, [rat('a')], { distance: 6 });
     ce.useMedkit(cb, char);
-    expect(ce.view(cb, char).apUsed).toBe(35);
+    expect(ce.view(cb, char).apUsed).toBe(65);
     const r = ce.endTurn(cb, char);
     const h = r.events.find(e => e.type === 'heal');
     expect(h.amount).toBeGreaterThan(0);
-    expect(h.item).toBe('Самогон на молоке');
-    expect(char.bag[94]).toBeUndefined();
+    expect(char.left).toBe(94);
+    expect(char.bag[94]).toBe(1);
+    expect(char.drunk).toBeGreaterThan(0);
   });
 
-  it('сбежать можно, только пока не потрачены ОД', () => {
-    const { engine } = makeEngine();
-    const { cb, ce, char } = makeCombat(engine, [rat('a', 0, -3)]);
+  it('состояния от атак (кровотечение у «Укуса крысы»), кровотечение отнимает здоровье в конце раунда и спадает', () => {
+    const { engine } = makeEngine(11);
+    engine.char.battles = 50;
+    const { cb, ce, char } = makeCombat(engine, [rat('a', 9999), rat('b', 9999), rat('c', 9999)], { distance: 0.5 });
+    ce.player(cb).hp = ce.player(cb).maxHp = 99999;
+    let saw = false;
+    for (let k = 0; k < 40 && !cb.result && !saw; k++) { const e = ce.endTurn(cb, char).events; saw = e.some(x => x.type === 'attack' && x.effects?.bleed > 0); }
+    expect(saw).toBe(true);
+  });
+});
+
+describe('Побег, смерть, рост навыков', () => {
+  it('побег (ba=5): только при нетронутых ОД; выход через 3 раунда, всё это время по бойцу бьют', () => {
+    const { engine } = makeEngine(9);
+    const { cb, ce, char } = makeCombat(engine, [rat('a')], { distance: 8 });
     ce.wait(cb, char);
     expect(() => ce.flee(cb, char)).toThrow('не потрачены ОД');
     ce.cancelLast(cb, char);
     ce.flee(cb, char);
+    expect(cb.result).toBe(null);
+    ce.endTurn(cb, char);
+    expect(cb.result).toBe(null);
+    ce.endTurn(cb, char);
     expect(cb.result).toBe('fled');
   });
 
-  it('после истечения таймера (120 с, как в оригинале) планировать нельзя, но закончить ход можно', () => {
+  it('рост навыка копится в бою и записывается в конце; ночью ×2', () => {
+    const { engine, clock } = makeEngine(12);
+    clock.t = new Date(2026, 0, 1, 14).getTime();
+    const before = engine.char.skills[1];
+    const { cb, ce, char } = makeCombat(engine, [rat('a')], { distance: 0.5 });
+    playUntil(ce, cb, char, () => { ce.attack(cb, char, { attackSlot: 1 }); ce.attack(cb, char, { attackSlot: 1 }); });
+    expect(cb.result).toBe('win');
+    expect(cb.loot.night).toBe(1);
+    expect(char.skills[1]).toBeCloseTo(before + cb.loot.skillsAwarded[1], 4);
+    expect(char.skills[1]).toBeGreaterThan(before);
+  });
+
+  it('добыча по game.mob_drop_item; опыта и денег за тварь нет', () => {
+    const { engine } = makeEngine(3);
+    const { cb, ce, char } = makeCombat(engine, [rat('a', 1)], { distance: 0.5 });
+    const money = char.money;
+    playUntil(ce, cb, char, () => ce.attack(cb, char, { attackSlot: 1 }));
+    expect(cb.result).toBe('win');
+    expect(char.money).toBe(money);
+    expect(engine.F.takeTraces().filter(t => t.formula === 'rollDrop').map(t => t.inputs.itemId)).toEqual([5000, 5007, 5006]);
+  });
+
+  it('после таймера (120 с) планировать нельзя, закончить ход можно', () => {
     const { engine, clock } = makeEngine();
-    const { cb, ce, char } = makeCombat(engine, [rat('a', 0, -3)]);
+    const { cb, ce, char } = makeCombat(engine, [rat('a')]);
     clock.t += (RULES.combat.roundSecondsPve + 1) * 1000;
     expect(() => ce.wait(cb, char)).toThrow('Время');
     expect(() => ce.endTurn(cb, char)).not.toThrow();
   });
-
-  it('правила не зависят от размера клетки в мире (графики)', () => {
-    const run = (cellSize) => {
-      const { engine } = makeEngine(11);
-      engine.combatEngine.b = { ...BALANCE, combat: { ...BALANCE.combat, cellSize } };
-      const { cb, ce, char } = makeCombat(engine, [rat('a', 0, -3 * cellSize)]);
-      ce.approach(cb, char, { targetId: 'a' });
-      return ce.endTurn(cb, char).events.map(e => e.type + (e.damage ?? ''));
-    };
-    expect(run(1.4)).toEqual(run(3));
-  });
 });
 
 describe('GameEngine: бой в мире', () => {
-  const POP_CHUNK = [54, -3]; // клетка [54:3], pop_id 1 «Помойка слабая»
-
-  it('нельзя драться с несуществующей тварью и в безопасной клетке', () => {
-    const { engine: g } = makeEngine();
-    expect(() => g.startCombat({ monsterId: 'nope', playerPos: { x: 0, z: 0 } })).toThrow('не найден');
-  });
-
-  it('поражение: потеря навыков по правилу оригинала, возрождение в лагере, тварь восстанавливается', () => {
+  const POP_CHUNK = [54, -3];
+  it('смерть в бою с мобами (CombatService::finishBattle): навыки НЕ теряются, здоровье 0, шок, точка возрождения', () => {
     const { engine: g } = makeEngine(8);
     const m = g.monstersIn(...POP_CHUNK)[0];
-    g.char.hp = 3; g.char.battles = 50; // защита новичка (первые 10 боёв) выключена
-    const skill1 = g.char.skills[1];
+    g.char.hp = 3; g.char.battles = 50;
+    const skills = { ...g.char.skills };
     g.startCombat({ monsterId: m.id, playerPos: { x: m.x, z: m.z + 1.4 } });
     let res;
     for (let k = 0; k < 40 && !g.combat.result; k++) res = g.combatAction('endTurn');
     expect(g.combat.result).toBe('lose');
     const d = res.events.find(e => e.type === 'defeat');
-    expect(d.skillLoss).toBe(0.05);
-    expect(g.char.skills[1]).toBeCloseTo(skill1 - 0.05, 4);
-    expect(g.char.skills[7]).toBeGreaterThanOrEqual(11); // навыки ≤ 15 не теряются (броня ещё и подросла от ударов)
-    expect(g.char.hp).toBe(Math.ceil(g.char.maxHp * BALANCE.defeat.respawnHpShare));
+    expect(d).toMatchObject({ skillLoss: 0, hp: 0, lostItems: [] });
+    expect(d.shockSeconds).toBeGreaterThan(0);
+    expect(g.char.skills[1]).toBeGreaterThanOrEqual(skills[1]);
+    expect(g.char.hp).toBe(0);
     expect(g.char.location).toMatchObject({ cx: 53, cy: -2 });
+    expect(g.getPlayer().shock).toBe(true);
     g.finishCombat();
-    expect(g.combat).toBe(null);
-  });
-
-  it('защита новичка: в первых 10 боях слабые твари мажут тем чаще, чем меньше у бойца здоровья', () => {
-    const { engine: g } = makeEngine(2);
-    const F = g.F;
-    const full = F.accuracy({ skill: 25, dex: 70, level: 2, newbieShield: { hp: 241, maxHp: 241 } }, true);
-    const low = F.accuracy({ skill: 25, dex: 70, level: 2, newbieShield: { hp: 24, maxHp: 241 } }, true);
-    expect(full.accuracy).toBeCloseTo(100, 4);
-    expect(low.accuracy).toBeLessThan(11);
+    expect(() => g.startCombat({ monsterId: g.monstersIn(...POP_CHUNK)[0].id, playerPos: { x: 0, z: 0 } })).toThrow('без сознания');
   });
 
   it('убитые твари заменяются новыми через заданное время', () => {
     const { engine: g, clock } = makeEngine(9);
-    const before = g.monstersIn(...POP_CHUNK).length;
     for (const x of g.monstersIn(...POP_CHUNK)) { const m = g.monsters.get(x.id); m.dead = true; m.diedAt = clock.t; }
     expect(g.monstersIn(...POP_CHUNK).length).toBe(0);
     clock.t += BALANCE.monsters.respawnMs + 1;
     g.tick();
     expect(g.monstersIn(...POP_CHUNK).length).toBeGreaterThan(0);
-    expect(before).toBeGreaterThan(0);
+  });
+
+  it('режим тестирования: любой из 248 мобов, любое оружие, дистанция; настоящий персонаж не меняется', async () => {
+    const { engine: g } = makeEngine(1);
+    const info = (await g.labInfo()).lab;
+    expect(info.mobs).toHaveLength(248);
+    expect(info.attacks).toBe(124);
+    const real = structuredClone(g.char);
+    const r = await g.labStartCombat({ mobs: [{ mobId: 36, count: 2 }], weapon: 40, bag: { 86: 20 }, skills: { 3: 60 }, distance: 2.5, seed: 7 });
+    expect(r.combat.units.filter(u => u.kind === 'monster').map(u => u.name)).toEqual(['Боевой пёс Мародёров 1', 'Боевой пёс Мародёров 2']);
+    expect(r.combat.weapon).toMatchObject({ id: 40, clip: 1 });
+    for (let k = 0; k < 30 && !g.combat.result; k++) { try { g.combatAction('attack', { attackSlot: 1 }); g.combatAction('reload'); } catch { /* */ } g.combatAction('endTurn'); }
+    g.finishCombat();
+    expect(g.char.skills).toEqual(real.skills);
+    expect(g.char.weapon).toBe(real.weapon);
   });
 });
