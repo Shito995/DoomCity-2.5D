@@ -87,7 +87,7 @@ export class MonsterView {
   placePlates() {
     for (const it of this.items.values()) {
       const p = it.mesh.position;
-      it.plate.sp.visible = !it.inCombat && !it.dead;
+      it.plate.sp.visible = !this.hidePlates && !it.inCombat && !it.dead;
       it.plate.sp.position.set(p.x, p.y + it.plate.height, p.z);
     }
   }

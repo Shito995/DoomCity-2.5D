@@ -39,10 +39,24 @@ export class CombatView {
   }
 
   // Камера отъезжает так, чтобы поле поместилось на экране.
-  zoomToFit() {
-    const f = this.snapshot.field, half = Math.max(f.w, f.h) * this.S * 0.55, vf = Math.tan(20 * Math.PI / 180), hf = vf * this.render.camera.aspect;
-    return Math.min(2.2, Math.max(0.6, Math.max(half / hf, half * 0.7 / (vf * 0.5)) / 24)) / (this.render.camDist || 1);
+  // Камера держит в кадре бойца и всех живых противников: центр — середина их рамки, зум — по её размеру
+  // и пропорциям области сцены (камера смотрит наискосок, поэтому рамка считается в осях экрана).
+  frame() {
+    const pts = [];
+    for (const u of this.snapshot.units) { if (u.dead && u.kind !== 'player') continue; const m = this.units.get(u.id); if (m) pts.push(m.position); }
+    if (!pts.length) return { center: this.center, zoom: 1 };
+    // оси экрана для камеры со смещением (12, 17, 12): вправо — (1,0,−1)/√2, вглубь — (−1,0,−1)/√2
+    const sx = (p) => (p.x - p.z) / Math.SQRT2, sz = (p) => -(p.x + p.z) / Math.SQRT2;
+    const xs = pts.map(sx), zs = pts.map(sz);
+    const cx = (Math.max(...xs) + Math.min(...xs)) / 2, cz = (Math.max(...zs) + Math.min(...zs)) / 2;
+    const w = Math.max(...xs) - Math.min(...xs) + 4.5, d = Math.max(...zs) - Math.min(...zs) + 4.5;   // запас на модели и таблички
+    const center = { x: (cx - cz) / Math.SQRT2, z: (-cx - cz) / Math.SQRT2 };
+    const vf = Math.tan(20 * Math.PI / 180), asp = this.render.camera.aspect;
+    const dist = Math.max(w / 2 / (vf * asp), d * 0.62 / vf / 2) / 0.9;   // глубина сжата наклоном камеры (~0.62)
+    const zoom = Math.min(2.4, Math.max(0.45, dist / 23.9)) / (this.render.camDist || 1);
+    return { center, zoom };
   }
+  zoomToFit() { return this.frame().zoom; }
 
   enter(snapshot, meshes) {
     this.snapshot = snapshot;

@@ -11,6 +11,7 @@ import { Modal, button, esc } from './ui/Modal.js';
 import { LabUI } from './ui/LabUI.js';
 import { QuestUI } from './ui/QuestUI.js';
 import { Minimap } from './ui/Minimap.js';
+import { bindItemCards } from './ui/ItemCard.js';
 import { BuildingUI } from './ui/BuildingUI.js';
 import { CharacterUI } from './ui/CharacterUI.js';
 import { FactionUI } from './ui/FactionUI.js';
@@ -49,7 +50,8 @@ export class GameClient {
     this.ambient = new Ambient({ render, world });
     const ui = {
       toast,
-      setExploreUi: (on) => { hud.setVisible(on); if (!on) $('actionBtn').style.display = 'none'; }
+      setExploreUi: (on) => { hud.setVisible(on); if (!on) $('actionBtn').style.display = 'none'; this.world?.setSignsVisible(on); if (this.monsters) this.monsters.hidePlates = !on; },
+      sceneFraction: () => 0.54
     };
     this.combat = new CombatController({ api, render, monsters: this.monsters, player, ui });
     this.combat.onEnd = (result, info) => this.onCombatEnd(result, info);
@@ -57,6 +59,7 @@ export class GameClient {
     this.questUi = new QuestUI({ api, modal, toast });
     $('bQuest').onclick = () => { if (!this.combat.active && !this.faction.active) this.questUi.open(); };
     api.on('events', (evs) => this.onEvents(evs));
+    bindItemCards(document.body, api, toast);   // картинка или название предмета → карточка
     api.on('player', (p) => { $('hQuest').textContent = p.quest?.goal ? '📜 ' + p.quest.goal.replace(/<[^>]+>/g, '') : ''; this.questSummary = p.quest; });
     this.character = new CharacterUI({ api, modal, toast, look: () => this.currentLook() });
     this.lab = new LabUI({ api, modal, toast, onFight: (setup) => this.combat.startLab(setup) });

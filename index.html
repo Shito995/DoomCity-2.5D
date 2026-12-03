@@ -22,32 +22,35 @@
   <div id="toast"></div>
   <div class="modal" id="modal"><div class="panel" id="panel"></div></div>
 
-  <!-- Панель боя (единственный экземпляр) -->
+  <!-- Панель боя: нижняя часть экрана (верх — 3D-сцена). Основные кнопки всегда видны. -->
   <div id="battle"><div class="bwrap">
-    <div class="brow"><b id="bRound"></b><span id="bTimer"></span></div>
-    <div class="brow2">
-      <div class="bstat"><span id="bHp"></span><div class="bar"><i id="bHpBar"></i></div></div>
-      <div class="bstat"><span id="bAp"></span><div class="bar ap"><i id="bApBar"></i></div></div>
+    <div class="btop">
+      <div class="brow"><b id="bRound"></b><span id="bTimer"></span></div>
+      <div class="brow2">
+        <div class="bstat"><span id="bHp"></span><div class="bar"><i id="bHpBar"></i></div></div>
+        <div class="bstat"><span id="bAp"></span><div class="bar ap"><i id="bApBar"></i></div></div>
+      </div>
+      <div id="bTarget"></div>
+      <div id="bEnemies" class="collapsed"></div>
     </div>
-    <div id="bEnemies"></div>
-    <div id="bDesc"></div>
-    <div id="bWpn"></div>
-    <div id="bControls">
+    <div class="bmid">
+      <div id="bWpn"></div>
       <div id="bPlan"></div>
       <div id="bAtks"></div>
       <div id="bExtra"></div>
-      <div class="bact">
-        <button class="btn" data-b="cancel" id="bCancel">↩ Отменить</button>
-        <button class="btn" data-b="wait" id="bWait">Ждать</button>
-        <button class="btn" data-b="end" id="bEnd">Закончить ход</button>
-        <button class="btn" data-b="run" id="bRun">🏃 Сбежать</button>
-      </div>
-      <div class="bhint">Набери действия на ОД и жми «Закончить ход». Нажми на поле — шаг в ту сторону, [+]/[−] — подойти/отойти, враг — выбрать цель.</div>
+      <div id="bResult" style="display:none"><button class="btn" data-b="next" style="width:100%;text-align:center">Дальше ▶</button></div>
     </div>
-    <div id="bResult" style="display:none"><button class="btn" data-b="next" style="width:100%;text-align:center">Дальше ▶</button></div>
-    <div id="blog"></div>
-    <button class="btn" id="bLogBtn" data-b="log">📜 Журнал боя с расчётами</button>
+    <div id="bControls" class="bbottom">
+      <div class="bact">
+        <button class="btn" data-b="cancel" id="bCancel">↩ Отмена</button>
+        <button class="btn" data-b="wait" id="bWait">Ждать</button>
+        <button class="btn main" data-b="end" id="bEnd">Закончить ход</button>
+        <button class="btn" data-b="run" id="bRun">🏃</button>
+      </div>
+    </div>
+    <div class="blogrow"><button class="blogtog" data-b="logtoggle" id="bLogTog">▸</button><div id="blog"></div><button class="btn sm" id="bLogBtn" data-b="log">📜</button></div>
   </div></div>
+  <div id="bMobInfo"></div>
   <div id="bLogFull"><header><b>📜 Журнал боя</b><button id="bLogClose">✕</button></header><div id="bLogBody"></div></div>
 
   <!-- Режим отладки -->

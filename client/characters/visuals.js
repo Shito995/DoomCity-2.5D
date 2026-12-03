@@ -69,4 +69,15 @@ export function itemVisual(id) {
   if (it.kind === 'armor') return { icon: BY_SLOT[it.slot] || '🧥' };
   return { icon: BY_KIND[it.kind] || '📦' };
 }
-export const itemIcon = (id) => itemVisual(id).icon;
+// Оригинальные картинки (image/item/<item_id>_<размер>.gif → assets/items/<item_id>.gif, tools/import/import-images.mjs).
+// Есть картинка — <img>, нет — значок. В автономной сборке картинки встраиваются в файл.
+const itemFiles = import.meta.glob('../../assets/items/*.{gif,png,webp}', { eager: true, query: '?url', import: 'default' });
+const mobFiles = import.meta.glob('../../assets/mobs/*.{gif,png,webp}', { eager: true, query: '?url', import: 'default' });
+const mobBigFiles = import.meta.glob('../../assets/mobs-big/*.{jpg,png,webp}', { eager: true, query: '?url', import: 'default' });
+const idOf = (p) => Number(p.split('/').pop().replace(/\.[^.]+$/, ''));
+export const ITEM_IMAGE_URLS = Object.fromEntries(Object.entries(itemFiles).map(([p, u]) => [idOf(p), u]));
+export const MOB_IMAGE_URLS = Object.fromEntries(Object.entries(mobFiles).map(([p, u]) => [idOf(p), u]));
+export const MOB_PORTRAIT_URLS = Object.fromEntries(Object.entries(mobBigFiles).map(([p, u]) => [idOf(p), u]));
+export const itemImageUrl = (id) => ITEM_IMAGE_URLS[id] || null;
+export const itemIcon = (id, cls = 'iimg') => ITEM_IMAGE_URLS[id] ? `<img class="${cls}" src="${ITEM_IMAGE_URLS[id]}" alt="">` : `<span class="${cls} iemo">${itemVisual(id).icon}</span>`;
+export const mobIcon = (id, cls = 'iimg') => MOB_IMAGE_URLS[id] ? `<img class="${cls}" src="${MOB_IMAGE_URLS[id]}" alt="">` : `<span class="${cls} iemo">${monsterVisual(id).emoji}</span>`;

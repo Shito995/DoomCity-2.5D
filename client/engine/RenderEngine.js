@@ -32,6 +32,8 @@ export class RenderEngine {
     this.camDist = 1;         // отдаление камеры (ползунок 🔭), множитель к зуму
     this.viewShift = false;
     this.occlusionTarget = null;
+    this.occlusionTargets = null;   // бой: все участники (дома, закрывающие любого из них, прозрачные)
+    this.vpFrac = 1;                // доля высоты экрана под 3D-сцену (бой — верхние 54%)
     this.occluders = new Set();
     this.anims = [];
     this.updaters = [];
@@ -93,18 +95,23 @@ export class RenderEngine {
   }
   setViewShift(on) { if (this.viewShift !== on) { this.viewShift = on; this.applyView(); } }
   setOcclusionTarget(obj) { this.occlusionTarget = obj; }
+  setOcclusionTargets(list) { this.occlusionTargets = list && list.length ? list : null; }
+  // Сцена занимает верхнюю часть экрана (frac), снизу — панель управления; панели не перекрывают бойцов.
+  setViewportFraction(frac) { if (this.vpFrac !== frac) { this.vpFrac = frac; this.resize(); } }
+  get vpW() { return innerWidth; }
+  get vpH() { return Math.round(innerHeight * this.vpFrac); }
   addOccluder(m) { this.occluders.add(m); }
   removeOccluder(m) { this.occluders.delete(m); }
 
   resize() {
-    this.renderer.setSize(innerWidth, innerHeight);
+    this.renderer.setSize(this.vpW, this.vpH);
     this.applyView();
   }
 
   applyView() {
-    const c = this.camera;
-    c.aspect = innerWidth / innerHeight;
-    if (this.viewShift) c.setViewOffset(innerWidth, innerHeight, 0, innerHeight * 0.24, innerWidth, innerHeight);
+    const c = this.camera, W = this.vpW, H = this.vpH;
+    c.aspect = W / H;
+    if (this.viewShift) c.setViewOffset(W, H, 0, H * 0.24, W, H);
     else c.clearViewOffset();
     c.updateProjectionMatrix();
   }
@@ -122,16 +129,18 @@ export class RenderEngine {
 
   // Дома, закрывающие персонажа, становятся полупрозрачными.
   _fadeOccluders(dt) {
-    const tgt = this.occlusionTarget;
-    if (!tgt) return;
-    const head = tgt.position.clone(); head.y = 1.2;
-    const dir = head.clone().sub(this.camera.position);
-    const dist = dir.length();
-    dir.normalize();
-    this.occRay.set(this.camera.position, dir);
-    this.occRay.far = dist;
-    const list = [...this.occluders];
-    const hits = new Set(this.occRay.intersectObjects(list, true).map(h => { let o = h.object; while (!o.userData.mats && o.parent) o = o.parent; return o; }));
+    const targets = this.occlusionTargets || (this.occlusionTarget ? [this.occlusionTarget] : []);
+    if (!targets.length) return;
+    const list = [...this.occluders], hits = new Set();
+    for (const tgt of targets) {
+      const head = tgt.position.clone(); head.y = 1.2;
+      const dir = head.clone().sub(this.camera.position);
+      const dist = dir.length();
+      dir.normalize();
+      this.occRay.set(this.camera.position, dir);
+      this.occRay.far = dist;
+      for (const h of this.occRay.intersectObjects(list, true)) { let o = h.object; while (!o.userData.mats && o.parent) o = o.parent; hits.add(o); }
+    }
     for (const o of list) {
       const t = hits.has(o) ? 0.28 : 1;
       for (const m of o.userData.mats) m.opacity += (t - m.opacity) * Math.min(1, dt * 8);
@@ -139,14 +148,15 @@ export class RenderEngine {
   }
 
   pick(x, y, objects, recursive = true) {
-    this.v2.set(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1);
+    if (y > this.vpH) return null;                     // касание ниже сцены (панель)
+    this.v2.set(x / this.vpW * 2 - 1, -(y / this.vpH) * 2 + 1);
     this.ray.setFromCamera(this.v2, this.camera);
     return this.ray.intersectObjects(objects, recursive)[0] || null;
   }
 
   toScreen(pos, yOffset = 0) {
     const v = new THREE.Vector3(pos.x, pos.y + yOffset, pos.z).project(this.camera);
-    return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight };
+    return { x: (v.x * 0.5 + 0.5) * this.vpW, y: (-v.y * 0.5 + 0.5) * this.vpH };
   }
 
   // ---------- эффекты ----------

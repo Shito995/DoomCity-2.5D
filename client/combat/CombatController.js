@@ -77,10 +77,12 @@ export class CombatController {
     this.snapshot = s;
     this.player.enabled = false;
     this.view.enter(s, meshes);
-    this.render.setFocus(this.view.center);
-    this.render.setZoomOverride(() => this.view.zoomToFit());
-    this.render.setViewShift(true);
     this.ui.setExploreUi(false);
+    this.render.setViewShift(false);
+    this.render.setViewportFraction(this.ui.sceneFraction?.() ?? 0.54);   // верх — сцена, низ — управление
+    this.render.setFocus(this.view.frame().center, true);
+    this.render.setZoomOverride(() => this.view.zoomToFit());
+    this.render.setOcclusionTargets([...meshes.values()]);
     this.panel.show();
     for (const ev of res.events) this.panel.event(ev, this.nameOf);
     this.timer = s.secondsLeft;
@@ -157,6 +159,7 @@ export class CombatController {
 
   update(dt) {
     this.view.tick(dt);
+    if (this.snapshot && this.view.snapshot) this.render.setFocus(this.view.frame().center);   // камера следует за участниками
     const s = this.snapshot;
     if (!s || this.busy || s.result || s.phase !== 'player') return;
     const before = Math.ceil(this.timer);
@@ -187,6 +190,8 @@ export class CombatController {
     this.panel.hide();
     this.render.setZoomOverride(null);
     this.render.setViewShift(false);
+    this.render.setOcclusionTargets(null);
+    this.render.setViewportFraction(1);
     const loc = res.data.location;
     this.player.mesh.rotation.z = 0;
     if (res.data.lab && this.labReturn) { this.player.teleport(this.labReturn.x, this.labReturn.z); this.labReturn = null; }

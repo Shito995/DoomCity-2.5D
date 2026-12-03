@@ -2,6 +2,7 @@ import { button, esc } from './Modal.js';
 import { portraitHtml } from '../engine/textures.js';
 import { itemIcon, buildingNpcArt } from '../characters/visuals.js';
 import { para } from './QuestUI.js';
+import { tradeHtml, bindTrade } from './TradeUI.js';
 
 const ACTION_ICONS = { lore_history: '🔥', lore_families: '👥', quest_take: '📜', quest_give: '📦', heal: '🏥', forget_perks: '🧠', repair: '🔧',
   go: '🚇', ruin_enter: '🏚', ruin_go: '⚔', ruin_exit: '🚪', bank: '📦', bank_buy: '➕', bank_put: '⬇', bank_take: '⬆', auct_place: '🏷', auct_cancel: '↩', back: '' };
@@ -30,16 +31,22 @@ export class BuildingUI {
       return button(a.id, `${icon} ${esc(a.label)}${!a.enabled && a.reason ? ` <small>(${esc(a.reason)})</small>` : ''}`, { disabled: !a.enabled, arg: a.arg ?? '' });
     };
     h += main.map(btn).join('');
+    if (v.shop) h += tradeHtml('buy', v.shop);
+    if (v.pawn) h += tradeHtml('sell', v.pawn);
     h += v.info.filter(i => i && !i.startsWith('У вас')).map(i => `<div class="quest">${esc(i)}</div>`).join('');
     if (quests.length) h += `<h3>📜 Задания</h3>` + quests.map(btn).join('');
     h += button('close', '🚪 Выйти на улицу');
-    this.modal.show(h, async (act, arg) => {
+    const run = async (act, arg) => {
       const res = await this.api.buildingAction(v.id, act, arg || undefined);
       if (!res.ok) { this.toast(res.error.message); return; }
       if (res.events.some(e => ['purchase', 'sale'].includes(e.type))) this.onChange?.();
       if (res.data.combat) { this.modal.close(); this.onCombat?.(res); return; }
       if (res.data.location) { this.modal.close(); this.onMove?.(res.data.location, res.data.view.text); return; }
       this.render(res.data.view);
-    });
+    };
+    this.modal.show(h, run);
+    const panel = document.getElementById('panel');
+    if (v.shop) bindTrade(panel, 'buy', v.shop, (id, n) => run('buy', `${id}:${n}`));
+    if (v.pawn) bindTrade(panel, 'sell', v.pawn, (id, n) => run('sell', `${id}:${n}`));
   }
 }

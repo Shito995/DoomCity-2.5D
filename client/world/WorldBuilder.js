@@ -63,7 +63,7 @@ export function buildChunk(def) {
       }
     }
   }
-  for (const s of def.signs || []) { const sp = makeSign(s.text, s.w); sp.position.set(s.x, s.y, s.z); group.add(sp); }
+  for (const s of def.signs || []) { const sp = makeSign(s.text, s.w); sp.position.set(s.x, s.y, s.z); sp.userData.sign = true; group.add(sp); }
   return out;
 }
 

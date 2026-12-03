@@ -1,5 +1,6 @@
 import { portraitHtml } from '../engine/textures.js';
-import { monsterVisual, itemIcon } from '../characters/visuals.js';
+import { monsterVisual, itemIcon, mobIcon, MOB_PORTRAIT_URLS } from '../characters/visuals.js';
+import { cardLink } from '../ui/ItemCard.js';
 import { eventText, calcText, effectsText } from './eventText.js';
 import { esc } from '../ui/Modal.js';
 
@@ -13,12 +14,18 @@ export class CombatUI {
     this.root = $('battle');
     this.logLines = [];
     this.full = [];
+    this.showAll = false;      // полный список противников свёрнут
+    this.logOpen = false;      // лента событий свёрнута до одной строки
     this.root.addEventListener('click', (ev) => {
+      if (ev.target.closest('[data-card]')) return;      // карточка предмета открывается своим обработчиком
       const b = ev.target.closest('[data-b]');
       if (b) {
         if (b.disabled) return;
         if (b.dataset.b === 'next') { onNext(); return; }
         if (b.dataset.b === 'log') { this.openLog(); return; }
+        if (b.dataset.b === 'logtoggle') { this.logOpen = !this.logOpen; this.drawLog(); return; }
+        if (b.dataset.b === 'all') { this.showAll = !this.showAll; this.last && this.render(this.last.s, this.last.o); return; }
+        if (b.dataset.b === 'info') { this.mobInfo(b.dataset.t); return; }
         onAction({ id: b.dataset.b, hand: b.dataset.h, slot: b.dataset.s !== undefined ? +b.dataset.s : undefined, targetId: b.dataset.t, itemId: b.dataset.item ? +b.dataset.item : undefined, perkId: b.dataset.perk ? +b.dataset.perk : undefined });
         return;
       }
@@ -26,10 +33,28 @@ export class CombatUI {
       if (u) onSelectTarget(u.dataset.u);
     });
     $('bLogClose').onclick = () => { $('bLogFull').style.display = 'none'; };
+    $('bMobInfo').addEventListener('click', () => { $('bMobInfo').style.display = 'none'; });
   }
 
-  show() { this.root.style.display = 'block'; this.logLines = []; this.full = []; $('blog').innerHTML = ''; }
-  hide() { this.root.style.display = 'none'; $('bLogFull').style.display = 'none'; }
+  // Описание монстра — отдельным окном по кнопке ℹ (портрет оригинала, уровень, здоровье, броня, оружие, текст)
+  mobInfo(id) {
+    const u = this.last?.s.units.find(x => x.id === id);
+    if (!u) return;
+    const img = MOB_PORTRAIT_URLS[u.type] ? `<img class="mobbig" src="${MOB_PORTRAIT_URLS[u.type]}" alt="">` : `<div class="mobbig emo">${monsterVisual(u.type).emoji}</div>`;
+    $('bMobInfo').innerHTML = `<div class="mibox">${img}<h3>${esc(u.name)} [${u.lvl}]</h3><div class="icrow"><span>Здоровье</span><b>${u.hp} / ${u.maxHp}</b></div>
+      ${u.distance != null ? `<div class="icrow"><span>Дистанция</span><b>${u.distance.toFixed(1)}</b></div>` : ''}<div class="icrow"><span>Оружие</span><b>${esc(u.weaponName || '—')}</b></div>
+      <p class="about">${esc(u.desc || '')}</p><button class="btn">Закрыть</button></div>`;
+    $('bMobInfo').style.display = 'flex';
+  }
+
+  drawLog() {
+    $('bLogTog').textContent = this.logOpen ? '▾' : '▸';
+    $('blog').classList.toggle('open', this.logOpen);
+    $('blog').innerHTML = (this.logOpen ? this.logLines : this.logLines.slice(0, 1)).map(x => `<div>${esc(x)}</div>`).join('');
+  }
+
+  show() { this.root.style.display = 'flex'; this.logLines = []; this.full = []; this.showAll = false; $('blog').innerHTML = ''; document.body.classList.add('fighting'); }
+  hide() { this.root.style.display = 'none'; $('bLogFull').style.display = 'none'; $('bMobInfo').style.display = 'none'; document.body.classList.remove('fighting'); }
 
   // Короткая строка — в ленту под панелью; всё (с расчётами) — в полный журнал.
   event(ev, nameOf) {
@@ -42,8 +67,8 @@ export class CombatUI {
   log(text) {
     if (!text) return;
     this.logLines.unshift(text);
-    this.logLines = this.logLines.slice(0, 4);
-    $('blog').innerHTML = this.logLines.map(x => `<div>${esc(x)}</div>`).join('');
+    this.logLines = this.logLines.slice(0, 6);
+    this.drawLog();
   }
   openLog() {
     $('bLogBody').innerHTML = this.full.map(e => e.round ? `<div class="r">Раунд ${e.round}${e.ap ? ` · ОД бойца ${e.ap}` : ''}</div>` :
@@ -65,22 +90,28 @@ export class CombatUI {
     $('bHpBar').style.width = Math.max(0, me.hp / me.maxHp * 100) + '%';
     $('bAp').textContent = `ОД осталось ${s.ap} / ${s.maxAp}`;
     $('bApBar').style.width = (s.maxAp ? s.ap / s.maxAp * 100 : 0) + '%';
-    $('bEnemies').innerHTML = s.units.filter(u => u.kind === 'monster').map(u => {
-      const v = monsterVisual(u.type), efx = effectsText(u.effects);
+    this.last = { s, o: { busy, timer } };
+    const mons = s.units.filter(u => u.kind === 'monster'), alive = mons.filter(u => !u.dead);
+    const row = (u, compact) => {
+      const efx = effectsText(u.effects), k = Math.max(0, u.hp / (u.maxHp || 1)) * 100;
       const mv = u.dead ? '' : `<span class="ed"><button class="mv" data-b="approach" data-t="${u.id}" ${busy || !u.canApproach ? 'disabled' : ''}>+</button>
-        ${u.distance?.toFixed(1)}<button class="mv" data-b="retreat" data-t="${u.id}" ${busy || !u.canRetreat ? 'disabled' : ''}>−</button></span>`;
-      return `<div class="eu ${u.id === s.targetId && !u.dead ? 'sel' : ''} ${u.dead ? 'dead' : ''}" data-u="${u.id}">
-        <span class="ep">${portraitHtml(v.art, v.emoji)}</span><span class="en">${esc(u.name)} [${u.lvl}]${efx ? ` <span class="fx">${efx}</span>` : ''}</span>
-        <span class="eh">${u.dead ? '☠ убит' : `❤ ${u.hp}/${u.maxHp}`}</span>${mv}</div>`;
-    }).join('');
-    const tgt = s.units.find(u => u.id === s.targetId && !u.dead);
-    $('bDesc').textContent = tgt ? `${tgt.desc || ''} Оружие: ${tgt.weaponName}.` : '';
+        <b>${u.distance?.toFixed(1)}</b><button class="mv" data-b="retreat" data-t="${u.id}" ${busy || !u.canRetreat ? 'disabled' : ''}>−</button></span>`;
+      return `<div class="eu ${u.id === s.targetId && !u.dead ? 'sel' : ''} ${u.dead ? 'dead' : ''} ${compact ? 'compact' : ''}" data-u="${u.id}">
+        <span class="ep">${mobIcon(u.type, 'mobi')}</span><span class="en"><b>${esc(u.name)}</b> [${u.lvl}]${efx ? ` <span class="fx">${efx}</span>` : ''}
+        <span class="ehb"><i style="width:${k}%"></i></span><small>${u.dead ? '☠ убит' : `❤ ${u.hp}/${u.maxHp}`}</small></span>${mv}
+        <button class="mv info" data-b="info" data-t="${u.id}">ℹ</button></div>`;
+    };
+    const tgt = s.units.find(u => u.id === s.targetId && !u.dead) || alive[0];
+    $('bTarget').innerHTML = (tgt ? row(tgt, false) : '<div class="eu">Противников нет</div>') +
+      (mons.length > 1 ? `<button class="ball" data-b="all">${this.showAll ? '▴ свернуть' : `▾ все противники (${alive.length} из ${mons.length})`}</button>` : '');
+    $('bEnemies').classList.toggle('collapsed', !this.showAll);
+    $('bEnemies').innerHTML = this.showAll ? mons.filter(u => u !== tgt).map(u => row(u, true)).join('') : '';
     const w = s.weapon;
     const state = w.maxState && w.state != null ? ` · прочность ${w.state}/${w.maxState}` : '';
-    $('bWpn').innerHTML = `${itemIcon(w.id)} <b>${esc(w.name)}</b> · дальность ${w.range}` + (w.clipMax ? ` · заряжено ${w.clip}/${w.clipMax} · в рюкзаке ${w.ammo}` : '') + state +
+    $('bWpn').innerHTML = `${cardLink(w.id, itemIcon(w.id, 'wimg'), w.state)} ${cardLink(w.id, `<b>${esc(w.name)}</b>`, w.state)} · дальн. ${w.range}` + (w.clipMax ? ` · заряжено ${w.clip}/${w.clipMax} · в рюкзаке ${w.ammo}` : '') + state +
       (s.left ? ` · левая: ${esc(s.left.name)}${s.left.n > 1 ? ' ×' + s.left.n : ''}` : '');
-    $('bPlan').innerHTML = `Затрачено ОД: <b>${s.apUsed}</b> / <b>${s.maxAp}</b>` +
-      (s.plan.length ? '<br>' + s.plan.map(a => `<span class="pi">${esc(a.label)} (${a.ap})</span>`).join('') : ' — действий пока нет');
+    $('bPlan').innerHTML = `План: <b>${s.apUsed}</b>/<b>${s.maxAp}</b> ОД` +
+      (s.plan.length ? ' ' + s.plan.map(a => `<span class="pi">${esc(a.label)} ${a.ap}</span>`).join('') : ' <small>— коснитесь поля, чтобы шагнуть; модели врага — выбрать цель</small>');
     $('bAtks').innerHTML = s.actions.map(a => {
       const dis = busy || !a.enabled;
       const hint = a.reason && ['Нет патронов', 'Нет ОД', 'Пусто'].includes(a.reason) ? `<em>${a.reason}</em> ` : a.far ? '<em>далеко</em> ' : '';
@@ -89,11 +120,11 @@ export class CombatUI {
       return `<button class="${cls}" data-b="${a.id}" ${a.hand ? `data-h="${a.hand}"` : ''} ${a.attackSlot ? `data-s="${a.attackSlot}"` : ''} ${dis ? 'disabled' : ''} title="${esc(a.reason || '')}">${hint}${hand}${esc(a.label)} (${a.ap} ОД)</button>`;
     }).join('');
     $('bExtra').innerHTML = [
-      ...(s.equipOptions || []).map(o => `<button class="btn" data-b="equip" data-item="${o.itemId}" ${busy || !o.enabled ? 'disabled' : ''}>${itemIcon(o.itemId)} Взять: ${esc(o.name)}${o.n > 1 ? ' ×' + o.n : ''} (${o.ap})</button>`),
+      ...(s.equipOptions || []).map(o => `<button class="btn" data-b="equip" data-item="${o.itemId}" ${busy || !o.enabled ? 'disabled' : ''}>${itemIcon(o.itemId, 'wimg')} Взять: ${esc(o.name)}${o.n > 1 ? ' ×' + o.n : ''} (${o.ap})</button>`),
       ...(s.perks || []).map(p => `<button class="btn" data-b="perk" data-perk="${p.perkId}" ${busy || !p.enabled ? 'disabled' : ''} title="${esc(p.reason || '')}">✨ ${esc(p.name)}${p.active ? ' (действует)' : ''} (${p.ap})</button>`)
     ].join('');
     $('bCancel').disabled = busy || !s.turn.cancel.enabled;
-    $('bWait').textContent = `Ждать (${s.turn.wait.ap})`;
+    $('bWait').textContent = `Ждать ${s.turn.wait.ap}`;
     $('bWait').disabled = busy || !s.turn.wait.enabled;
     $('bEnd').disabled = busy || !s.turn.endTurn.enabled;
     $('bRun').disabled = busy || !s.turn.flee.enabled;

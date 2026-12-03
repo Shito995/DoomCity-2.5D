@@ -16,6 +16,8 @@ export class ChunkManager {
   }
 
   isBlocked(x, z, r) { return this.collision.isBlocked(x, z, r); }
+  // Названия построек (вывески) — прячутся в бою
+  setSignsVisible(on) { this.signsOn = on; for (const c of this.loaded.values()) c.group.traverse(o => { if (o.userData.sign) o.visible = on; }); }
   defAt(x, z) { const c = worldToChunk(x, z); return this.defs.get(chunkKey(c.cx, c.cy)) || null; }
   get clickable() { return [...this.loaded.values()].flatMap(c => c.clickable); }
   get doors() { return [...this.loaded.values()].flatMap(c => c.doors); }
@@ -53,6 +55,7 @@ export class ChunkManager {
       this.collision.invalidate();
       if (!def) return;
       const built = buildChunk(def);
+      if (this.signsOn === false) built.group.traverse(o => { if (o.userData.sign) o.visible = false; });
       this.render.scene.add(built.group);
       built.occluders.forEach(m => this.render.addOccluder(m));
       this.loaded.set(key, { ...built, def });
