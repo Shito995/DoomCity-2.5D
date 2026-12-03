@@ -35,7 +35,7 @@ export class CombatEngine {
     this.chars.recalc(char);
     const cb = {
       id: 'combat' + (++seq), w: W, h: H, round: 1, phase: 'player', result: null, roundEndsAt: 0,
-      anchor: { x: anchor.x, z: anchor.z, scale: this.b.combat.cellSize },
+      anchor: { x: anchor.x, z: anchor.z, scale: this.b.combat.fieldScale },
       units: [], plan: [], targetId: null, log: [], stats: { dealt: 0, taken: 0, healed: 0 },
       loot: { skills: {}, items: [] }, roundLog: []
     };
@@ -550,7 +550,7 @@ export class CombatEngine {
       hpBefore, targetHp: target.hp, chance: r3(hitP), effects: { drunk: target.drunk, stun: target.stun, bleed: target.bleed, blind: target.blind }, calc, ...meta };
     if (!isPlayer && target.kind === 'player') ev.unitId = target.id;
     events.push(ev);
-    if (target.kind === 'monster' && target.hp <= 0) this._kill(cb, char, target, events);
+    if (target.kind === 'monster' && target.hp <= 0) this._kill(cb, char, target, events, actor.kind === 'player' ? atk.attackType : 0);
     if (target.kind === 'player' && target.hp <= 0) events.push({ type: 'death', unitId: 'player' });
   }
 
@@ -699,7 +699,7 @@ export class CombatEngine {
     events.push({ type: 'skillGain', skillId, amount: +amount.toFixed(5) });
   }
 
-  _kill(cb, char, u, events) {
+  _kill(cb, char, u, events, attackType = 0) {
     if (u.dead) return;
     u.dead = true;
     const d = MONSTERS[u.type];
@@ -712,8 +712,9 @@ export class CombatEngine {
       items.push({ id: dr.itemId, name: it?.name || String(dr.itemId), amount: n });
     }
     cb.loot.items.push(...items);
-    this.quests.onKill(char, u.type);
     events.push({ type: 'death', unitId: u.id, reward: { items } });
+    // задания: «убить моба» (15, 27, 28) — с клеткой боя и типом атаки (для шагов с нужной атакой)
+    events.push(...this.quests.onKill(char, u.type, { cell: cb.cell || null, attackType }));
     if (cb.targetId === u.id) cb.targetId = this._nearest(cb, this.player(cb))?.id || null;
   }
 

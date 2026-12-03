@@ -21,6 +21,10 @@ export const PHP_ACTIONS = {
   buildingAction: 'building.action',
   getCharacterSheet: 'player.sheet',
   equipItem: 'item.equip',
+  getQuests: 'quest.list',              // game.user_quest + quest_turn
+  questCancel: 'quest.cancel',
+  questGive: 'quest.give',
+  questChoose: 'quest.choose',
   getFactionStatus: 'faction.status',   // php_game FactionChoiceService::status (экран /faction)
   chooseFaction: 'faction.join',        // join_f?fact=N → FactionChoiceService::join        // надеть вещь (main/item_info: «надеть»)
   startCombat: 'combat.start',

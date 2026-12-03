@@ -2,7 +2,7 @@ import { GameEngine } from '../../core/GameEngine.js';
 import { BALANCE } from '../../data/balance.js';
 import { PREHISTORY } from '../../data/lore.js';
 
-const SAVE_KEY = 'doomcity25d_save_v4';
+const SAVE_KEY = 'doomcity25d_save_v4';   // ключ прежний: сохранения 0.8 переносятся (GameEngine.load)
 
 // LocalGameAdapter — тестовый режим без сервера.
 // Внутри работает GameEngine (боты-твари, временные формулы), а наружу отдаётся
@@ -30,6 +30,10 @@ export class LocalGameAdapter {
       buildingAction: (p) => g.buildingAction(p),
       getCharacterSheet: () => g.getCharacterSheet(),
       equipItem: (p) => g.equipItem(p),
+      getQuests: () => g.getQuests(),
+      questCancel: (p) => g.questCancel(p),
+      questGive: (p) => g.questGive(p),
+      questChoose: (p) => g.questChoose(p),
       getFactionStatus: () => ({ status: g.factionStatus() }),
       chooseFaction: (p) => g.chooseFaction(p),
       debugAddSkill: (p) => g.debugAddSkill(p), // ⚠ только Local, для разработки

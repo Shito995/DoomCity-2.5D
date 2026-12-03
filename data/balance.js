@@ -1,19 +1,15 @@
-// ⚠ ВРЕМЕННЫЕ ТЕСТОВЫЕ ЗНАЧЕНИЯ — только то, чего нет в найденных правилах оригинала.
-// Подтверждённые правила — в data/original/rules.js; формулы — в core/formulas/FormulaEngine.js.
+// Параметры, которые нужны 3D-версии и не относятся к правилам оригинала (правила — в data/original/rules.js).
+import { TEST_WORLD } from './test/params.js';
+
 export const BALANCE = {
-  version: 'original-rules + test-0.2',
+  version: 'original-rules 0.9',
   combat: {
-    gridSize: 7,        // ⚠ поле боя N×N (в оригинале 10×7 — экран телефона пока не вмещает)
-    cellSize: 1.4,      // размер клетки в единицах мира (только для привязки к карте)
-    maxPack: 4,         // сколько тварей может напасть вместе
-    packRadius: 7
+    fieldScale: 1.4      // 1 единица поля боя 10×7 = 1.4 единицы мира (только привязка поля к карте; на правила не влияет)
   },
-  defeat: { respawnHpShare: 0.3 },   // ⚠ с каким здоровьем возрождается боец (точное значение не найдено)
   monsters: {
-    perCell: 6,                 // ⚠ сколько тварей держать на клетке с популяцией (в БД max_mob = 500 на весь мир)
-    respawnMs: 25000,           // ⚠ через сколько появляется новая тварь
-    aggroRadius: 7.5,           // косметика клиента
-    combatTriggerRadius: 4.5    // с какого расстояния клиент запрашивает начало боя
-  },
-  quests: { src: 'тестовые задания Штаба, см. data/quests.js' }
+    perCell: TEST_WORLD.perCell,          // ⚠ тест — см. data/test/params.js
+    respawnMs: TEST_WORLD.respawnMs,      // ⚠ тест
+    aggroRadius: 7.5,                     // косметика клиента: с какого расстояния тварь бежит к бойцу
+    combatTriggerRadius: 4.5              // с какого расстояния клиент запрашивает начало боя
+  }
 };

@@ -1,6 +1,6 @@
 import { verifyEvents } from './combatVerifier.js';
 import { BALANCE } from '../data/balance.js';
-import { MONSTERS, MOB_POPS, MOB_GROUPS, RULES, FAMILIES, MAP as DB_MAP, CATALOG, ATTACKS, PERKS, SKILL_NAMES, ALL_FACTIONS, loadLabData } from '../data/registry.js';
+import { MONSTERS, MOB_POPS, MOB_GROUPS, BUILDINGS, RULES, FAMILIES, MAP as DB_MAP, CATALOG, ATTACKS, PERKS, SKILL_NAMES, ALL_FACTIONS, loadLabData } from '../data/registry.js';
 import { CHUNKS, START_CHUNK, CAPITAL_CHUNKS } from '../data/chunks/index.js';
 import { createRng } from './Rng.js';
 import { GameError } from './errors.js';
@@ -14,7 +14,7 @@ import { CombatEngine } from './systems/CombatEngine.js';
 import { WorldCollision } from './world/WorldCollision.js';
 import { chunkKey, localToWorld, worldToChunk } from './world/ChunkCoords.js';
 
-export const SAVE_VERSION = 4; // 4 — бой 0.8: руки, износ, состояния, перки
+export const SAVE_VERSION = 5; // 5 — задания оригинала (0.9); сохранения 4 переносятся
 
 // GameEngine — авторитетное состояние игры для ЛОКАЛЬНОГО режима.
 // Именно его заменит PHP-сервер: у сервера будут те же методы (см. docs/API.md).
@@ -28,15 +28,17 @@ export class GameEngine {
     this.chunks = chunks;
     this.F = new FormulaEngine(this.rng, balance);
     this.inv = new InventorySystem();
-    this.quests = new QuestSystem();
+    this.quests = new QuestSystem({ rng: this.rng, now });
     this.chars = new CharacterSystem({ formulas: this.F, inventory: this.inv, quests: this.quests, now });
     this.econ = new EconomySystem({ inventory: this.inv, formulas: this.F });
-    this.buildings = new BuildingSystem({ formulas: this.F, characters: this.chars, economy: this.econ, inventory: this.inv, quests: this.quests, rng: this.rng });
+    this.quests.attach({ characters: this.chars, inventory: this.inv });
+    this.buildings = new BuildingSystem({ formulas: this.F, characters: this.chars, economy: this.econ, inventory: this.inv, quests: this.quests, rng: this.rng, now });
     this.combatEngine = new CombatEngine({ formulas: this.F, characters: this.chars, inventory: this.inv, quests: this.quests, balance, rules: RULES, now });
     this.collision = new WorldCollision((cx, cy) => this.chunks[chunkKey(cx, cy)] || null);
     this.char = this._newChar();
     this.monsters = new Map();
     this.mseq = 0;
+    this.gseq = 0;
     this.combat = null;
     for (const def of Object.values(chunks)) this._populate(def);
     this.F.takeTraces();
@@ -45,6 +47,7 @@ export class GameEngine {
   _newChar() {
     const c = createCharacter(RULES, this._startLocation());
     this.chars.recalc(c);
+    this.quests.startTutorial(c);   // обучение новичка (quest 101) выдаётся сразу, как в оригинале
     return c;
   }
 
@@ -63,9 +66,10 @@ export class GameEngine {
   save() { return { version: SAVE_VERSION, char: structuredClone(this._realChar || this.char) }; }
   // Сохранения версий 1–2 (тестовые правила) несовместимы с правилами оригинала — начинаем заново.
   load(data) {
-    if (!data || data.version !== SAVE_VERSION || !data.char) return false;
+    if (!data || ![4, SAVE_VERSION].includes(data.version) || !data.char) return false;
     const fresh = this._newChar();
     this.char = Object.assign(fresh, data.char, { skills: { ...fresh.skills, ...(data.char.skills || {}) } });
+    if (data.version === 4) { delete this.char.quest; this.char.quests = fresh.quests; this.char.questsDone = fresh.questsDone; }
     if (!this.chunks[chunkKey(this.char.location.cx, this.char.location.cy)]) this.char.location = this._startLocation();
     this.chars.recalc(this.char);
     return true;
@@ -102,6 +106,7 @@ export class GameEngine {
       const c = localToWorld(def.cx, def.cy, lx, lz);
       if (this.collision.isBlocked(c.x, c.z, 1.5)) continue;
       const out = [];
+      const gseq = ++this.gseq;
       for (const mem of group.members) {
         const n = this.rng.int(mem.min, mem.max);
         for (let k = 0; k < n; k++) {
@@ -112,7 +117,7 @@ export class GameEngine {
           }
           if (!p || !MONSTERS[mem.mobId]) continue;
           const id = 'm' + (++this.mseq);
-          const m = { id, type: mem.mobId, groupId: group.groupId, cx: def.cx, cy: def.cy, x: +p.x.toFixed(2), z: +p.z.toFixed(2), hp: MONSTERS[mem.mobId].hp, dead: false, diedAt: 0 };
+          const m = { id, type: mem.mobId, groupId: group.groupId, gseq, cx: def.cx, cy: def.cy, x: +p.x.toFixed(2), z: +p.z.toFixed(2), hp: MONSTERS[mem.mobId].hp, dead: false, diedAt: 0 };
           this.monsters.set(id, m);
           out.push(m);
         }
@@ -157,12 +162,58 @@ export class GameEngine {
     const c = worldToChunk(x, z);
     if (!this.chunks[chunkKey(c.cx, c.cy)]) throw new GameError('NO_CHUNK', 'Туда нельзя');
     this.char.location = { cx: c.cx, cy: c.cy, x: +x.toFixed(2), z: +z.toFixed(2) };
-    return { location: this.char.location };
+    const events = this.quests.check(this.char, {});        // шаг 1 «дойти до клетки»
+    return { location: this.char.location, events };
   }
 
-  enterBuilding({ id }) { return { view: this.buildings.view(id, this.char) }; }
+  // Вход в постройку — тоже событие заданий (шаги 4, 11, 12: «зайти в здание / тип здания»).
+  enterBuilding({ id }) {
+    const c = this.char;
+    this.buildings.def(id);
+    const events = this.quests.check(c, { enter: Number(id) });
+    return { view: this.buildings.view(id, c, this.buildings._lastDialog(events)), events };
+  }
 
-  buildingAction({ id, action, arg }) { return this.buildings.action(id, this.char, action, arg); }
+  buildingAction({ id, action, arg }) {
+    const c = this.char;
+    if (this.combat && !this.combat.result) throw new GameError('IN_COMBAT', 'Сначала закончите бой');
+    const r = this.buildings.action(id, c, action, arg);
+    const out = { view: r.view, events: [...(r.events || [])] };
+    if (r.moveTo) {                         // переход (туннель): боец выходит у двери постройки назначения
+      c.location = this._doorLocation(r.moveTo);
+      out.location = { ...c.location };
+    }
+    if (r.combat) {                         // бой в руине
+      const res = this._startBuildingCombat(r.combat, id);
+      out.combat = res.combat; out.events.push(...res.events);
+    }
+    out.events.push(...this.quests.check(c, {}));
+    if (out.events.some(e => e.type.startsWith('quest'))) out.view = this.buildings.view(id, c, this.buildings._lastDialog(out.events) || out.view.text);
+    return out;
+  }
+
+  _doorLocation(b) {
+    const k = `${b.x}:${b.y}`, ch = Object.values(this.chunks).find(d => d.cell === k);
+    const bd = ch?.buildings.find(x => x.buildingId === b.id);
+    const p = localToWorld(ch.cx, ch.cy, bd ? bd.door.x : ch.spawnPoint?.x || 0, bd ? bd.door.z + (bd.z < 0 ? 1.6 : -1.6) : ch.spawnPoint?.z || 0);
+    return { cx: ch.cx, cy: ch.cy, x: +p.x.toFixed(2), z: +p.z.toFixed(2) };
+  }
+
+  _startBuildingCombat(req, bId) {
+    const b = BUILDINGS[bId], at = this._doorLocation(b);
+    const list = req.mobs.map((m, i) => ({ id: 'r' + (i + 1), type: m.type, hp: MONSTERS[m.type].hp }));
+    const { combat, events } = this.combatEngine.create({ char: this.char, monsters: list, anchor: { x: at.x, z: at.z } });
+    combat.cell = `${b.x}:${b.y}`;
+    combat.ruin = { bId, maxLevel: Math.max(...list.map(m => MONSTERS[m.type].lvl)) };
+    this.combat = combat;
+    return { combat: this.combatEngine.view(combat, this.char), events };
+  }
+
+  // ---------- задания ----------
+  getQuests() { return { quests: this.quests.journal(this.char), done: Object.keys(this.char.questsDone || {}).length }; }
+  questCancel({ questId }) { const events = this.quests.cancel(this.char, Number(questId)); return { quests: this.quests.journal(this.char), events }; }
+  questGive({ questId }) { const events = this.quests.give(this.char, Number(questId)); return { quests: this.quests.journal(this.char), events }; }
+  questChoose({ questId, turn }) { const events = this.quests.choose(this.char, Number(questId), turn); return { quests: this.quests.journal(this.char), events }; }
 
   getCharacterSheet() { return { sheet: this.chars.sheet(this.char) }; }
 
@@ -192,7 +243,7 @@ export class GameEngine {
 
   // Экран выбора Семьи блокирующий (в оригинале у join_faction.tmpl нет ни меню, ни ссылок):
   // пока новичок 15 уровня не выбрал Семью, разрешены только эти действия.
-  static FACTION_GATE_ALLOWED = new Set(['init', 'getPlayer', 'getChunk', 'getChunkMonsters', 'getCharacterSheet', 'getFactionStatus', 'chooseFaction', 'resetProgress',
+  static FACTION_GATE_ALLOWED = new Set(['init', 'getPlayer', 'getQuests', 'getChunk', 'getChunkMonsters', 'getCharacterSheet', 'getFactionStatus', 'chooseFaction', 'resetProgress',
     'getCombat', 'finishCombat', 'combatSelectTarget', 'combatMove', 'combatAttack', 'combatApproach', 'combatRetreat', 'combatCancelLast',
     'combatRandomTarget', 'combatReload', 'combatUseMedkit', 'combatWait', 'combatEndTurn', 'combatFlee', 'debugAddSkill']);
   gate(method) {
@@ -211,7 +262,7 @@ export class GameEngine {
     if (this.combat && !this.combat.result) throw new GameError('IN_COMBAT', 'В бою переодеваться некогда');
     this.inv.equipFromBag(this.char, Number(itemId));
     this.chars.recalc(this.char);
-    return { player: this.getPlayer() };
+    return { player: this.getPlayer(), events: this.quests.check(this.char, {}) };   // шаг 13 «надеть вещь»
   }
 
   // Восстановление здоровья вне боя (HealthCalculator::hpPerTick, раз в 10 секунд).
@@ -238,11 +289,8 @@ export class GameEngine {
     const seen = new Map(monsters.map(m => [m.id, m]));
     const pos = (m) => seen.get(m.id) || m;
     const fp = pos(first);
-    const C = this.b.combat;
-    // В бой вступает вся группа первой твари (как в оригинале), плюс те, кто совсем рядом — до maxPack.
-    const near = [...this.monsters.values()].filter(m => m !== first && !m.dead && m.cx === first.cx && m.cy === first.cy &&
-      (m.groupId === first.groupId && Math.hypot(pos(m).x - fp.x, pos(m).z - fp.z) < C.packRadius * 1.5 || Math.hypot(pos(m).x - fp.x, pos(m).z - fp.z) < C.packRadius / 2));
-    const pack = [first, ...near].slice(0, C.maxPack);
+    // В бой вступает вся группа первой твари (в оригинале встреча — это группа популяции, game.mob_group).
+    const pack = [first, ...[...this.monsters.values()].filter(m => m !== first && !m.dead && m.gseq === first.gseq)];
     const anchor = { x: (playerPos.x + fp.x) / 2, z: (playerPos.z + fp.z) / 2 };
     const { combat, events } = this.combatEngine.create({ char: this.char, monsters: pack.map(m => ({ id: m.id, type: m.type, hp: m.hp })), anchor });
     combat.cell = def.cell;
@@ -277,7 +325,7 @@ export class GameEngine {
     };
     if (!handlers[type]) throw new GameError('BAD_ACTION', 'Неизвестное действие');
     const { events } = handlers[type]();
-    if (cb.result && !cb.resolved) this._resolveCombat(cb, events);
+    if (cb.result && !cb.resolved) { this._resolveCombat(cb, events); events.push(...this.quests.check(c, {})); }
     return { combat: ce.view(cb, c), events };
   }
 
@@ -290,6 +338,7 @@ export class GameEngine {
   _resolveCombat(cb, events) {
     cb.resolved = true;
     if (cb.lab) return;
+    if (cb.ruin) events.push(...this.buildings.ruinAfterFight(this.char, cb.result, cb.ruin.maxLevel));
     const ce = this.combatEngine;
     for (const u of cb.units) {
       if (u.kind !== 'monster') continue;
@@ -304,6 +353,8 @@ export class GameEngine {
     if (cb.result === 'lose') {
       const ev = events.find(e => e.type === 'defeat') || {};
       Object.assign(ev, this._onDeath(cb));
+    } else if (cb.ruin) {
+      // из руины боец выходит к её двери
     } else {
       const c = worldToChunk(pp.x, pp.z);
       if (this.chunks[chunkKey(c.cx, c.cy)] && !this.collision.isBlocked(pp.x, pp.z, 0.4)) this.char.location = { cx: c.cx, cy: c.cy, x: +pp.x.toFixed(2), z: +pp.z.toFixed(2) };

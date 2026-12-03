@@ -17,6 +17,7 @@ export const API_METHODS = [
   'combatApproach', 'combatRetreat', 'combatCancelLast', 'combatRandomTarget',
   'combatReload', 'combatUnload', 'combatEquip', 'combatRemove', 'combatPerk', 'combatUseMedkit', 'combatWait', 'combatEndTurn', 'combatFlee', 'finishCombat',
   'labInfo', 'labStartCombat', 'labSimulate',
+  'getQuests', 'questCancel', 'questGive', 'questChoose',
   'resetProgress'
 ];
 
@@ -60,6 +61,7 @@ export class GameAPI {
       this.emit('player', res.player);
     }
     if (!res.ok) this.emit('error', res.error);
+    if (res.ok && res.events?.length) this.emit('events', res.events);   // задания, награды, уровень — для подсказок интерфейса
     return res;
   }
 
@@ -78,6 +80,12 @@ export class GameAPI {
   buildingAction(id, action, arg) { return this.call('buildingAction', { id, action, arg }); }
   getCharacterSheet() { return this.call('getCharacterSheet'); }
   equipItem(itemId) { return this.call('equipItem', { itemId }); }
+
+  // ---------- задания (game.quest_list / quest_turn) ----------
+  getQuests() { return this.call('getQuests'); }
+  questCancel(questId) { return this.call('questCancel', { questId }); }
+  questGive(questId) { return this.call('questGive', { questId }); }
+  questChoose(questId, turn) { return this.call('questChoose', { questId, turn }); }
   getFactionStatus() { return this.call('getFactionStatus'); }
   chooseFaction(factionId) { return this.call('chooseFaction', { factionId }); }
 
