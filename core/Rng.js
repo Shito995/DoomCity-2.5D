@@ -15,6 +15,7 @@ export function createRng(seed = Date.now()) {
     int: (min, max) => min + Math.floor(next() * (max - min + 1)),
     range: (min, max) => min + next() * (max - min),
     chance: (p) => next() < p,
-    pick: (arr) => arr[Math.floor(next() * arr.length)]
+    pick: (arr) => arr[Math.floor(next() * arr.length)],
+    reseed: (s) => { a = s >>> 0; }
   };
 }

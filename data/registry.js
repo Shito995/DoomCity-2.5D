@@ -16,13 +16,14 @@ export const FIST_ID = RULES.combat.fistItemId;
 // ---------- атаки и предметы ----------
 export const ATTACKS = ORIGINAL_ATTACKS;
 export const CATALOG = {};
-for (const [id, it] of Object.entries(ORIGINAL_ITEMS)) {
+const addItem = (id, it) => {
   CATALOG[id] = {
     ...it, id: Number(id),
     attackList: it.attacks.map(a => ATTACKS[a]).filter(Boolean),
     _origin: { confirmed: Object.keys(it).filter(k => k !== 'src'), test: [], src: it.src }
   };
-}
+};
+for (const [id, it] of Object.entries(ORIGINAL_ITEMS)) addItem(id, it);
 export const ITEMS = CATALOG;
 const byKind = (kind) => Object.fromEntries(Object.entries(CATALOG).filter(([, v]) => v.kind === kind));
 export const WEAPONS = byKind('weapon');
@@ -32,7 +33,7 @@ export const SHOPS = Object.fromEntries(Object.entries(ORIGINAL_SHOPS).map(([b, 
 
 // ---------- мобы ----------
 export const MONSTERS = {};
-for (const [id, m] of Object.entries(ORIGINAL_MONSTERS)) {
+const addMonster = (id, m) => {
   const t = TEST_MONSTER_PARAMS.default;
   const weapon = CATALOG[m.weaponId] || null;
   MONSTERS[id] = {
@@ -43,7 +44,8 @@ for (const [id, m] of Object.entries(ORIGINAL_MONSTERS)) {
     ...t,
     _origin: { confirmed: ['name', 'level', 'hp', 'armor', 'weaponId', 'skills', 'stats', 'drops', 'short', 'long'], test: Object.keys(t), src: m.src }
   };
-}
+};
+for (const [id, m] of Object.entries(ORIGINAL_MONSTERS)) addMonster(id, m);
 export const MOB_GROUPS = ORIGINAL_MOB_GROUPS;
 export const MOB_POPS = ORIGINAL_MOB_POPS;
 
@@ -58,6 +60,7 @@ export const SLOT_NAMES = ORIGINAL_SLOTS;
 
 // ---------- Семьи, тексты ----------
 export const BONUSES = ORIGINAL_BONUSES;
+export const PERKS = DB.perks || {};
 export const CAPITALS = ORIGINAL_CAPITALS; // { faction_id: 'x:y' } — столицы Семей (game.respawn, city 0)
 // Бонус Семьи (game.bonus, bonus_id = faction_id): например, Танталья +5 к навыкам 3 и 7.
 export const factionBonus = (factionId) => BONUSES[factionId]?.factionId === Number(factionId) ? BONUSES[factionId].values : {};
@@ -73,4 +76,20 @@ export function dataReport() {
     for (const v of Object.values(coll)) rows.push({ kind, id: v.id, name: v.name, confirmed: v._origin.confirmed, test: v._origin.test });
   }
   return rows;
+}
+
+// Режим тестирования боя: подгружает ВСЕ 248 мобов, все предметы, атаки, бонусы и перки оригинала
+// (data/original/db/lab.json) в те же справочники. В обычной игре не используется.
+let labLoaded = false;
+export async function loadLabData() {
+  if (labLoaded) return true;
+  const { default: lab } = await import('./original/db/lab.json');
+  const { itemKind } = await import('./original/index.js');
+  for (const [id, a] of Object.entries(lab.attackTypes)) if (!ATTACKS[id]) ATTACKS[id] = { ...a, src: `site_dump game.attack_type#${id}` };
+  for (const [id, it] of Object.entries(lab.items)) if (!CATALOG[id]) addItem(id, { ...it, kind: itemKind(it), src: `site_dump game.item#${id}` });
+  for (const [id, m] of Object.entries(lab.mobs)) if (!MONSTERS[id]) addMonster(id, { ...m, drops: lab.mobDrops[id] || [], src: `site_dump game.mob_stat#${id}` });
+  for (const [id, b] of Object.entries(lab.bonuses)) if (!BONUSES[id]) BONUSES[id] = b;
+  for (const [id, p] of Object.entries(lab.perks)) if (!PERKS[id]) PERKS[id] = p;
+  labLoaded = true;
+  return true;
 }

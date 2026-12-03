@@ -41,7 +41,18 @@ export const RULES = {
     fistItemId: 24,
     drinkAttackType: 200,          // «Бухнуть»
     expSlowdownLevel: 45, expSlowdownBase: 1.085,
-    mapWidth: 10, mapHeight: 7
+    mapWidth: 10, mapHeight: 7,
+    removeAp: 10, perkAp: 10, moveStep: 1, mobDoubleStepChance: 0.8,
+    escapeRounds: 3, closeSpawnLevel: 5, clearedRoundHeal: 10,
+    maxSkill: 120, maxEnemiesForAi: 20,
+    armorBreakCoefficient: 0.25, damagePerArmorBreak: 100, minArmorDamagePerStrike: 0.3, maxItemBreak: 20,
+    minItemStatePercent: 0.02, minItemState: 21,      // Stage5Rules: вещь «сломана»
+    handSlots: [300, 301, 310, 333],
+    combatSkills: [1, 2, 3, 4, 5, 6, 7, 8, 13],
+    nightMultiplierHours: [0, 5],                     // ночью (0–5 ч) рост боевых навыков ×2
+    drunkDeath: 450,                                  // опьянение > 450 — смерть
+    deathShockCoefficient: 0.5,
+    dropOnMobKill: 2.57, dropMinVictimLevel: 15, safeZoneBit: 128
   },
   economy: {
     src: 'com_building_shop.pm / com_building_lombard.pm, php_game Stage6Rules',

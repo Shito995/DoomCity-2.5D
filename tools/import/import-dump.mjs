@@ -34,7 +34,7 @@ export function buildContent(t) {
   out.attackTypes = Object.fromEntries((t.attack_type || []).map(a => [a.attack_type, {
     attackType: n0(a.attack_type), infoId: num(a.info_id), title: name(a.info_id), comment: a.comment,
     ap: n0(a.ap_cost), ammo: n0(a.ammo_cost), range: n0(a.bonus_range), acc: n0(a.bonus_acc), crit: n0(a.bonus_crit), dam: n0(a.bonus_dam),
-    drunk: n0(a.drunk_eff), stun: n0(a.stun_eff), bleed: n0(a.bleed_eff), blind: n0(a.blind_eff), blast: n0(a.blast_rad)
+    drunk: n0(a.drunk_eff), stun: n0(a.stun_eff), bleed: n0(a.bleed_eff), blind: n0(a.blind_eff), blast: n0(a.blast_rad), around: n0(a.s_around)
   }]));
   out.ammoTypes = Object.fromEntries((t.ammo_type || []).map(a => [a.ammo_type, { ammoType: n0(a.ammo_type), name: a.name, infoId: num(a.info_id) }]));
   out.slots = Object.fromEntries((t.slot || []).map(s => [s.slot_id, s.name]));
@@ -55,7 +55,7 @@ export function buildContent(t) {
   out.mobs = Object.fromEntries((t.mob_stat || []).map(m => [m.mob_id, {
     mobId: n0(m.mob_id), infoId: num(m.info_id), ...T(m.info_id, true), level: n0(m.level), hp: n0(m.max_hp), armor: n0(m.armor), armorFlat: n0(m.armor_b),
     weaponId: n0(m.weapon_id), skills: [1, 2, 3, 4, 5, 6, 7, 8].map(k => n0(m['skill_' + k])), stats: [1, 2, 3, 4].map(k => n0(m['stat_' + k])),
-    persistence: n0(m.persistence), smart: n0(m.smart), talkType: n0(m.t_id)
+    persistence: num(m.persistence) ?? 0.1, smart: n0(m.smart), gType: n0(m.g_type), talkType: n0(m.t_id)
   }]));
   out.mobGroups = {};
   for (const g of t.mob_group_info || []) out.mobGroups[g.group_id] = { groupId: n0(g.group_id), infoId: num(g.info_id), name: name(g.info_id), level: n0(g.group_level), members: [] };
@@ -93,8 +93,12 @@ export function buildContent(t) {
     for (const [k, x] of Object.entries(b)) if (k.startsWith('b_') && x !== null && +x !== 0) v[k] = +x;
     out.bonuses[b.bonus_id] = { bonusId: n0(b.bonus_id), factionId: n0(b.faction_id), rating: n0(b.rating), infoId: num(b.info_id), values: v };
   }
-  out.perks = Object.fromEntries((t.perk || []).map(p => [p.perk_id, { perkId: n0(p.perk_id), infoId: num(p.info_id), ...T(p.info_id), slotNeed: n0(p.slot_need), skillNeed: n0(p.skill_need), rounds: n0(p.rounds), bonusId: n0(p.bonus_id), active: n0(p.is_active), coolDown: n0(p.cool_down) }]));
-  for (const p of t.perk_need || []) if (out.perks[p.perk_id]) out.perks[p.perk_id].need = { level: n0(p.level), factionId: n0(p.faction_id), sexId: n0(p.sex_id) };
+  out.perks = Object.fromEntries((t.perk || []).map(p => [p.perk_id, { perkId: n0(p.perk_id), infoId: num(p.info_id), ...T(p.info_id), slotNeed: n0(p.slot_need), skillNeed: n0(p.skill_need),
+    armorNeed: n0(p.armor_need), healthNeed: n0(p.health_p_need), rounds: n0(p.rounds), bonusId: n0(p.bonus_id), active: n0(p.is_active), branchId: n0(p.branch_id), coolDown: n0(p.cool_down) }]));
+  for (const p of t.perk_need || []) if (out.perks[p.perk_id]) out.perks[p.perk_id].need = {
+    level: n0(p.level), factionId: n0(p.faction_id), sexId: n0(p.sex_id), perkIdNeed: n0(p.perk_id_need), perkPoints: n0(p.perk_p),
+    skills: Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16].map(k => [k, n0(p['skill_' + k])]).filter(([, v]) => v)),
+    stats: Object.fromEntries([1, 2, 3, 4].map(k => [k, n0(p['stat_' + k])]).filter(([, v]) => v)) };
   out.quests = Object.fromEntries((t.quest_list || []).map(q => [q.quest_id, { questId: n0(q.quest_id), infoId: num(q.info_id), ...T(q.info_id), comment: q.comment, level: n0(q.level), levelMax: n0(q.level_max), factionId: n0(q.faction_id), status: n0(q.status), auto: n0(q.auto) }]));
   out.questBuildings = {};
   for (const q of t.quest_building || []) if (q.is_active !== '0') (out.questBuildings[q.b_id] ||= []).push(n0(q.quest_id));
@@ -153,10 +157,21 @@ export function buildGameSubset(content, starts = ['53:2']) {
   const quests = Object.fromEntries([...questIds].filter(q => content.quests[q]).map(q => [q, content.quests[q]]));
   const questBuildings = Object.fromEntries(Object.keys(buildings).filter(b => content.questBuildings[b]).map(b => [b, content.questBuildings[b]]));
   const { source, importedAt, slots, skills, stats, itemTypes, ammoTypes, buildingTypes, factions, respawn, startItems, regParams, levelDelta } = content;
-  const bonuses = Object.fromEntries(Object.values(content.bonuses || {}).filter(b => b.factionId >= 1 && b.factionId <= 5).map(b => [b.bonusId, b]));
-  return { source, importedAt, zone: { starts, capitals, cells: [...cells].sort(), edge: [...edge].sort() }, bonuses,
+  const needBonus = new Set([...Object.values(items).flatMap(i => [i.bonusDef, i.bonusRating, i.bonusAd]), ...Object.values(content.perks || {}).map(p => p.bonusId)].filter(Boolean).map(String));
+  const bonuses = Object.fromEntries(Object.values(content.bonuses || {}).filter(b => (b.factionId >= 1 && b.factionId <= 5) || needBonus.has(String(b.bonusId))).map(b => [b.bonusId, b]));
+  const perks = content.perks || {};
+  return { source, importedAt, zone: { starts, capitals, cells: [...cells].sort(), edge: [...edge].sort() }, bonuses, perks,
     slots, skills, stats, itemTypes, ammoTypes, buildingTypes, factions, respawn, startItems, regParams, levelDelta,
     map, buildings, shopItems, mobPops, mobGroups, mobs, mobDrops, items, attackTypes, quests, questBuildings };
+}
+
+// Пакет для режима тестирования боя: ВСЕ мобы (248), все предметы (без длинных описаний), все атаки,
+// бонусы и перки. Грузится отдельно (динамический импорт), в обычную игру не входит.
+export function buildLabSubset(content) {
+  const items = Object.fromEntries(Object.entries(content.items).map(([id, it]) => { const { long, ...x } = it; return [id, x]; }));
+  const mobs = Object.fromEntries(Object.entries(content.mobs).map(([id, m]) => { const { long, ...x } = m; return [id, x]; }));
+  const { attackTypes, bonuses, perks, skills, slots, stats, factions, ammoTypes, mobDrops } = content;
+  return { source: content.source, importedAt: content.importedAt, items, mobs, attackTypes, bonuses, perks, skills, slots, stats, factions, ammoTypes, mobDrops };
 }
 
 async function main() {
@@ -170,6 +185,7 @@ async function main() {
   writeFileSync(join(dir, 'content.json'), JSON.stringify(content));
   const game = buildGameSubset(content);
   writeFileSync(join(dir, 'game.json'), JSON.stringify(game));
+  writeFileSync(join(dir, 'lab.json'), JSON.stringify(buildLabSubset(content)));
   console.log('игровой пакет:', game.zone.cells.length, 'клеток,', Object.keys(game.items).length, 'предметов,', Object.keys(game.mobs).length, 'мобов,', JSON.stringify(game).length, 'байт');
   for (const [k, v] of Object.entries(content)) if (typeof v === 'object') console.log(k.padEnd(16), Array.isArray(v) ? v.length : Object.keys(v).length);
 }
