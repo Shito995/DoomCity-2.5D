@@ -13,7 +13,7 @@ describe('GameAPI + LocalGameAdapter', () => {
     expect(res.ok).toBe(true);
     expect(res).toHaveProperty('data');
     expect(res).toHaveProperty('events');
-    expect(res.player).toMatchObject({ lvl: 1, hp: 50, money: 20 });
+    expect(res.player).toMatchObject({ lvl: 2, hp: 241, money: 500 });
     expect(res.debug.formulas).toBeInstanceOf(Array);
   });
 
@@ -36,17 +36,17 @@ describe('GameAPI + LocalGameAdapter', () => {
     r1.player.money = 99999;
     r1.player.hp = 0;
     const r2 = await api.getPlayer();
-    expect(r2.player.money).toBe(20);
-    expect(r2.player.hp).toBe(50);
+    expect(r2.player.money).toBe(500);
+    expect(r2.player.hp).toBe(241);
   });
 
   it('планирование через API: [+], отмена, ОД', async () => {
     const api = local();
-    const m = (await api.getChunk(0, 1)).data.monsters[0];
+    const m = (await api.getChunk(54, -3)).data.monsters[0];
     const st = await api.startCombat({ monsterId: m.id, playerPos: { x: m.x, z: m.z + 4 }, monsters: [] });
     const t = st.data.combat.targetId;
     const a = await api.combatApproach(t);
-    expect(a.data.combat.apUsed).toBe(10);
+    expect(a.data.combat.apUsed).toBe(30);
     const c = await api.combatCancelLast();
     expect(c.data.combat.plan).toEqual([]);
     expect((await api.combatRandomTarget()).ok).toBe(true);
@@ -54,8 +54,8 @@ describe('GameAPI + LocalGameAdapter', () => {
 
   it('полный сценарий: чанк → бой → ход → завершение', async () => {
     const api = local();
-    const ch = await api.getChunk(0, 1);
-    expect(ch.data.chunk.name).toBe('Голая земля');
+    const ch = await api.getChunk(54, -3);
+    expect(ch.data.chunk.name).toBe('Остров Северный');
     const m = ch.data.monsters[0];
     const st = await api.startCombat({ monsterId: m.id, playerPos: { x: m.x, z: m.z + 3 }, monsters: [] });
     expect(st.ok).toBe(true);
@@ -77,18 +77,18 @@ describe('GameAPI + LocalGameAdapter', () => {
   it('прогресс сохраняется в хранилище и загружается обратно', async () => {
     const storage = memoryStorage();
     const a = local({ storage });
-    await a.buildingAction(1000437, 'buy', 2000300);
+    await a.buildingAction(518, 'buy', 94);              // Кабак «У Лари»: Самогон на молоке
     const b = local({ storage });
     const r = await b.getPlayer();
-    expect(r.player.money).toBe(8);
-    expect(r.player.medkits).toBe(2);
+    expect(r.player.money).toBe(500 - 19);
+    expect(r.player.medkits).toBe(1);
   });
 
   it('журнал вызовов для отладки', async () => {
     const api = local();
     await api.init();
-    await api.getChunk(0, 0);
-    expect(api.log[0]).toMatchObject({ method: 'getChunk', params: { cx: 0, cy: 0 } });
+    await api.getChunk(53, -2);
+    expect(api.log[0]).toMatchObject({ method: 'getChunk', params: { cx: 53, cy: -2 } });
     expect(api.log).toHaveLength(2);
   });
 });

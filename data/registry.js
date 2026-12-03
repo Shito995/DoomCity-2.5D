@@ -1,62 +1,72 @@
-// РЕЕСТР ДАННЫХ — единая точка, где собираются три слоя:
-//   1) data/test/*        — временные тестовые параметры (самый низкий приоритет);
-//   2) data/original/db/  — импорт из БД оригинала (когда появится);
-//   3) data/original/*    — подтверждённые данные из исходников (имена, уровни, тексты).
-// Ключи — ОРИГИНАЛЬНЫЕ ID. Новые ID не создаются.
-// У каждой записи есть _origin: какие поля подтверждены, какие из БД, какие тестовые.
-// Графики здесь нет: иконки, модели, цвета моделей и скорость анимаций — в client/.
-import { ORIGINAL_ITEMS, ORIGINAL_MONSTERS, ORIGINAL_FAMILIES, ORIGINAL_LOCATIONS, ORIGINAL_TEXTS } from './original/index.js';
-import { DB } from './original/db/index.js';
-import { TEST_ITEM_PARAMS } from './test/items.js';
-import { TEST_MONSTER_PARAMS } from './test/monsters.js';
-import { TEST_SHOPS } from './test/shops.js';
+// РЕЕСТР ДАННЫХ — единая точка доступа к данным игры.
+//   data/original/* — подтверждённые данные оригинала (дамп БД + тексты + константы кода сервера);
+//   data/test/*     — только то, чего в оригинале нет или что ещё не найдено (помечено ⚠).
+// Ключи — НАСТОЯЩИЕ ID оригинала: item_id, mob_id, b_id, faction_id, клетка карты «x:y». Новые ID не создаются.
+// У записей есть _origin: что подтверждено, что тестовое. Графики здесь нет (она в client/).
+import {
+  DB, RULES, ORIGINAL_ITEMS, ORIGINAL_ATTACKS, ORIGINAL_MONSTERS, ORIGINAL_MOB_GROUPS, ORIGINAL_MOB_POPS,
+  ORIGINAL_MAP, ORIGINAL_BUILDINGS, ORIGINAL_SHOPS, ORIGINAL_QUESTS, ORIGINAL_QUEST_BUILDINGS, ORIGINAL_START_ITEMS,
+  ORIGINAL_SKILLS, ORIGINAL_SLOTS, FACTIONS, ORIGINAL_TEXTS
+} from './original/index.js';
+import { TEST_MONSTER_PARAMS, TEST_BUILDING_PARAMS } from './test/params.js';
 
-function layer(id, original, db, test) {
-  const nn = (x) => Object.fromEntries(Object.entries(x || {}).filter(([, v]) => v !== null && v !== undefined));
-  const o = nn(original), d = nn(db), t = nn(test);
-  const merged = { ...t, ...d, ...o, id: Number(id) };
-  merged._origin = {
-    confirmed: Object.keys(o).filter(k => k !== 'src'),
-    db: Object.keys(d),
-    test: Object.keys(t).filter(k => !(k in d) && !(k in o)),
-    src: o.src || null
-  };
-  return merged;
-}
+export { RULES, DB };
+export const FIST_ID = RULES.combat.fistItemId;
 
-export const FIST_ID = 2000024;
-
-// ---------- предметы ----------
+// ---------- атаки и предметы ----------
+export const ATTACKS = ORIGINAL_ATTACKS;
 export const CATALOG = {};
-for (const id of new Set([...Object.keys(ORIGINAL_ITEMS), ...Object.keys(TEST_ITEM_PARAMS), ...Object.keys(DB.items)])) {
-  CATALOG[id] = layer(id, ORIGINAL_ITEMS[id], DB.items[id], TEST_ITEM_PARAMS[id]);
+for (const [id, it] of Object.entries(ORIGINAL_ITEMS)) {
+  CATALOG[id] = {
+    ...it, id: Number(id),
+    attackList: it.attacks.map(a => ATTACKS[a]).filter(Boolean),
+    _origin: { confirmed: Object.keys(it).filter(k => k !== 'src'), test: [], src: it.src }
+  };
 }
+export const ITEMS = CATALOG;
 const byKind = (kind) => Object.fromEntries(Object.entries(CATALOG).filter(([, v]) => v.kind === kind));
 export const WEAPONS = byKind('weapon');
 export const ARMOR = byKind('armor');
-export const SHOPS = TEST_SHOPS;
+// Ассортимент магазинов: game.building_shop_item (только активные строки).
+export const SHOPS = Object.fromEntries(Object.entries(ORIGINAL_SHOPS).map(([b, list]) => [b, { stock: list.map(s => ({ itemId: s.itemId, cost: s.cost, costType: s.costType })) }]));
 
 // ---------- мобы ----------
 export const MONSTERS = {};
-for (const id of new Set([...Object.keys(ORIGINAL_MONSTERS), ...Object.keys(TEST_MONSTER_PARAMS), ...Object.keys(DB.monsters)])) {
-  const o = ORIGINAL_MONSTERS[id] || {}, t = TEST_MONSTER_PARAMS[id] || {}, d = DB.monsters[id] || {};
-  const m = layer(id, o, d, t);
-  m.family = o.group ?? d.group ?? t.group ?? null;               // группа: 600140 Крысы, 600143 Псы, 600146 Арахноящеры
-  m.attack = { ...(t.attack || {}), ...(d.attack || {}), n: o.weaponName || d.attack?.n || t.attack?.n || 'Атака' };
-  MONSTERS[id] = m;
+for (const [id, m] of Object.entries(ORIGINAL_MONSTERS)) {
+  const t = TEST_MONSTER_PARAMS.default;
+  const weapon = CATALOG[m.weaponId] || null;
+  MONSTERS[id] = {
+    ...m, id: Number(id), lvl: m.level, desc: m.short || m.long || '',
+    weapon, range: weapon?.range || 1,
+    attack: weapon?.attackList[0] ? { ...weapon.attackList[0], n: weapon.attackList[0].title } : null,
+    groups: Object.values(ORIGINAL_MOB_GROUPS).filter(g => g.members.some(x => x.mobId === Number(id))).map(g => g.groupId),
+    ...t,
+    _origin: { confirmed: ['name', 'level', 'hp', 'armor', 'weaponId', 'skills', 'stats', 'drops', 'short', 'long'], test: Object.keys(t), src: m.src }
+  };
 }
+export const MOB_GROUPS = ORIGINAL_MOB_GROUPS;
+export const MOB_POPS = ORIGINAL_MOB_POPS;
 
-// ---------- Семьи, места, тексты ----------
-export const FAMILIES = Object.values(ORIGINAL_FAMILIES);
-export const familyById = (id) => ORIGINAL_FAMILIES[id] || null;
-export const LOCATIONS = Object.fromEntries(Object.entries(ORIGINAL_LOCATIONS).map(([id, l]) => [id, { ...l, ...(DB.locations[id] || {}), id: Number(id) }]));
+// ---------- мир ----------
+export const MAP = ORIGINAL_MAP;
+export const BUILDINGS = Object.fromEntries(Object.entries(ORIGINAL_BUILDINGS).map(([id, b]) => [id, { ...b, id: Number(id), ...(TEST_BUILDING_PARAMS[id] || {}) }]));
+export const QUESTS_ORIGINAL = ORIGINAL_QUESTS;
+export const QUEST_BUILDINGS = ORIGINAL_QUEST_BUILDINGS;
+export const START_ITEMS = ORIGINAL_START_ITEMS;
+export const SKILL_NAMES = ORIGINAL_SKILLS;
+export const SLOT_NAMES = ORIGINAL_SLOTS;
+
+// ---------- Семьи, тексты ----------
+export const FAMILIES = [1, 2, 3, 4, 5].map(id => FACTIONS[id]);
+export const ALL_FACTIONS = FACTIONS;
+export const familyById = (id) => FACTIONS[id] || null;
 export const PREHISTORY = { title: ORIGINAL_TEXTS[600014].name, text: ORIGINAL_TEXTS[600014].text, infoId: 600014 };
 
 // Отчёт: что в данных подтверждено, а что временное (для docs и режима отладки).
 export function dataReport() {
   const rows = [];
   for (const [kind, coll] of [['item', CATALOG], ['monster', MONSTERS]]) {
-    for (const v of Object.values(coll)) rows.push({ kind, id: v.id, name: v.name, confirmed: v._origin.confirmed, db: v._origin.db, test: v._origin.test });
+    for (const v of Object.values(coll)) rows.push({ kind, id: v.id, name: v.name, confirmed: v._origin.confirmed, test: v._origin.test });
   }
   return rows;
 }

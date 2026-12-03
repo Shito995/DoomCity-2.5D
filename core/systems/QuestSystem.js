@@ -19,10 +19,10 @@ export class QuestSystem {
     return q;
   }
 
-  // monsterType — id монстра, family — его вид (rat, dog, arachno)
-  onKill(c, monsterType, family) {
+  // mobId — mob_id убитой твари (game.mob_stat).
+  onKill(c, mobId) {
     const q = this.current(c);
-    if (q && c.quest.taken && (q.type === 'any' || q.type === monsterType || q.type === family)) c.quest.prog++;
+    if (q && c.quest.taken && (q.targets === 'any' || q.targets.includes(Number(mobId)))) c.quest.prog++;
   }
 
   // Завершение: возвращает награду; деньги/опыт начисляет вызывающий через свои системы.
@@ -30,6 +30,6 @@ export class QuestSystem {
     const q = this.current(c);
     if (!q || !c.quest.taken || c.quest.prog < q.need) throw new GameError('QUEST_NOT_DONE', 'Задание не выполнено');
     c.quest = { idx: c.quest.idx + 1, taken: false, prog: 0 };
-    return { money: q.money, xp: q.xp, title: q.title };
+    return { money: q.money, title: q.title };
   }
 }

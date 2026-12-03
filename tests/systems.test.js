@@ -1,101 +1,129 @@
 import { describe, it, expect } from 'vitest';
 import { makeEngine } from './helpers.js';
+import { RULES, MONSTERS, FAMILIES, ALL_FACTIONS } from '../data/registry.js';
 
-describe('Экономика, инвентарь, здания, задания', () => {
-  it('покупка аптечки списывает деньги и добавляет предмет', () => {
+describe('Новый боец — как в оригинале (GAME/Init.pm, game.start_item)', () => {
+  it('Семья 10 «Новичок», 500 монет, стартовые навыки и вещи, Лагерь беженцев', () => {
     const { engine: g } = makeEngine();
-    const r = g.buildingAction({ id: 1000437, action: 'buy', arg: 2000300 });
-    expect(g.char.money).toBe(8);
-    expect(g.char.medkits).toBe(2);
-    expect(r.events[0]).toMatchObject({ type: 'purchase', itemId: 2000300, price: 12 });
+    const c = g.char, p = g.getPlayer();
+    expect(c.factionId).toBe(10);
+    expect(p.faction.name).toBe('Новичок');
+    expect(c.money).toBe(500);
+    expect([c.skills[1], c.skills[7], c.skills[9], c.skills[18]]).toEqual([23, 11, 5, 5]);
+    expect(c.weapon).toBe(27);                               // Нож «Крысорез»
+    expect(c.wear).toEqual({ 3: 50, 4: 51, 5: 52 });         // рубашка, джинсы, туфли
+    expect(p.location).toMatchObject({ cx: 53, cy: -2 });    // клетка [53:2]
   });
 
-  it('нельзя купить без денег и нельзя купить то, что уже есть', () => {
+  it('уровень и характеристики считаются из навыков; здоровье и ОД — из характеристик', () => {
     const { engine: g } = makeEngine();
-    expect(() => g.buildingAction({ id: 1000437, action: 'buy', arg: 2000041 })).toThrow('Не хватает денег');
-    g.char.money = 500;
-    g.buildingAction({ id: 1000437, action: 'buy', arg: 2000139 });
-    expect(() => g.buildingAction({ id: 1000437, action: 'buy', arg: 2000139 })).toThrow('Уже есть');
+    const p = g.getPlayer();
+    expect(p.lvl).toBe(2);                                   // (сумма боевых навыков / 10 − 4.5) = 2.4
+    expect(p.stats).toEqual({ str: 38.5, dex: 56.3, con: 36.6, wit: 37.3 });
+    expect(p.maxHp).toBe(241);                               // выносл. × 6 × (1 + ур./20)
+    expect(p.maxAp).toBe(66);                                // 10 + ловкость + ур./3
+    expect(p.hp).toBe(241);                                  // 500 при создании, но не больше максимума
   });
 
-  it('обрез приходит заряженным, патроны идут в запас', () => {
+  it('рост навыков поднимает уровень; на 15 уровне новичок должен выбрать Семью', () => {
     const { engine: g } = makeEngine();
-    g.char.money = 500;
-    g.buildingAction({ id: 1000437, action: 'buy', arg: 2000041 });
-    g.buildingAction({ id: 1000437, action: 'buy', arg: 2000086 });
-    expect(g.char.weapon).toBe(2000041);
-    expect(g.char.clip).toBe(2);
-    expect(g.char.ammo).toBe(10);
+    const ev = g.chars.addSkill(g.char, 1, 5);
+    expect(ev.map(e => e.type)).toEqual(['skillUp']);
+    const ev2 = g.chars.addSkill(g.char, 1, 128);            // сумма 69+133 = 202 → ур. 15
+    expect(ev2.at(-1)).toMatchObject({ type: 'levelUp', lvl: 15, factionChoice: true });
+    expect(g.getPlayer().mustChooseFaction).toBe(true);
+  });
+});
+
+describe('Постройки оригинала по типу', () => {
+  it('Раздача припасов (493, магазин): цена по формуле оригинала, вещь надевается, старая — в рюкзак', () => {
+    const { engine: g } = makeEngine();
+    const v = g.enterBuilding({ id: 493 }).view;
+    const pistol = v.actions.find(a => a.arg === 37);
+    expect(pistol.label).toContain('199 💰');                // 1.9 × 100 × 110 / (100 + 5)
+    const r = g.buildingAction({ id: 493, action: 'buy', arg: 37 });
+    expect(r.events[0]).toMatchObject({ type: 'purchase', itemId: 37, price: 199 });
+    expect(g.char.money).toBe(301);
+    expect(g.char.weapon).toBe(37);
+    expect(g.char.bag[27]).toBe(1);
   });
 
-  it('вид лавки: кнопки недоступны, если не хватает денег', () => {
+  it('патроны продаются пачкой и лежат в рюкзаке; вещь выше уровня купить нельзя', () => {
     const { engine: g } = makeEngine();
-    const v = g.enterBuilding({ id: 1000437 }).view;
-    const byArg = Object.fromEntries(v.actions.map(a => [a.arg, a.enabled]));
-    expect(byArg[2000300]).toBe(true);
-    expect(byArg[2000041]).toBe(false);
+    g.buildingAction({ id: 493, action: 'buy', arg: 84 });
+    expect(g.char.bag[84]).toBe(10);
+    expect(() => g.buildingAction({ id: 493, action: 'buy', arg: 28 })).toThrow('5 уровень'); // Нож «Шеф-повар»
+    expect(() => g.buildingAction({ id: 493, action: 'buy', arg: 27 })).toThrow('Уже надето');
   });
 
-  it('бар лечит за деньги и не даёт лечиться при полном здоровье', () => {
+  it('Скупщик трофеев (495, ломбард) покупает добычу по формуле оригинала', () => {
     const { engine: g } = makeEngine();
-    expect(() => g.buildingAction({ id: 1000452, action: 'drink' })).toThrow('полное');
-    g.char.hp = 20;
-    g.buildingAction({ id: 1000452, action: 'drink' });
-    expect(g.char.hp).toBe(35);
-    expect(g.char.money).toBe(15);
-    g.buildingAction({ id: 1000452, action: 'room' });
-    expect(g.char.hp).toBe(50);
+    g.char.bag = { 5000: 3 };                                // Крысиный зуб, цена 5
+    const r = g.buildingAction({ id: 495, action: 'sell', arg: 5000 });
+    expect(r.events[0]).toMatchObject({ type: 'sale', price: 7, qty: 3 }); // 0.5 × 5 × 1.05 × 3
+    expect(g.char.money).toBe(507);
+    expect(g.char.bag[5000]).toBeUndefined();
   });
 
-  it('задание: взять → убить → сдать → награда и следующее задание', () => {
+  it('Полевой госпиталь (492) лечит за деньги; до 10 уровня — за полцены', () => {
     const { engine: g } = makeEngine();
-    g.buildingAction({ id: 1000452, action: 'quest_take' });
-    for (let k = 0; k < 3; k++) g.quests.onKill(g.char, 600141, 600140);
-    const r = g.buildingAction({ id: 1000452, action: 'quest_done' });
-    expect(g.char.money).toBe(60);
-    expect(g.char.xp).toBe(30);
-    expect(g.char.quest.idx).toBe(1);
+    g.char.hp = 141;
+    g.buildingAction({ id: 492, action: 'heal' });
+    expect(g.char.hp).toBe(241);
+    expect(g.char.money).toBe(489);                          // (100 × 0.2 + 1) = 21 → 11
+    expect(() => g.buildingAction({ id: 492, action: 'heal' })).toThrow('здоровы');
+  });
+
+  it('Штаб (490): задание на настоящих мобов, предыстория и Семьи', () => {
+    const { engine: g } = makeEngine();
+    g.buildingAction({ id: 490, action: 'quest_take' });
+    g.quests.onKill(g.char, 5);                              // Мутокрыса
+    g.quests.onKill(g.char, 6);                              // Пес — не крыса
+    g.quests.onKill(g.char, 4); g.quests.onKill(g.char, 4);
+    const r = g.buildingAction({ id: 490, action: 'quest_done' });
+    expect(g.char.money).toBe(560);
     expect(r.view.actions.some(a => a.id === 'quest_take')).toBe(true);
+    expect(g.buildingAction({ id: 490, action: 'lore_history' }).view.text).toContain('Катаклизм');
+    expect(g.buildingAction({ id: 490, action: 'lore_families' }).view.actions).toHaveLength(5);
   });
 
-  it('повышение уровня: +12 к макс. здоровью, +1 к силе, полное лечение', () => {
+  it('постройки без перенесённой механики честно об этом говорят', () => {
     const { engine: g } = makeEngine();
-    g.char.hp = 10;
-    const ev = g.chars.gainXp(g.char, 55);
-    expect(ev).toEqual([{ type: 'levelUp', lvl: 2, gains: { maxHp: 12, str: 1, stats: { dex: 2, vit: 2, skill: 3, mask: 2 } } }]);
-    expect(g.char).toMatchObject({ lvl: 2, xp: 5, maxHp: 62, hp: 62, str: 1, stats: { dex: 22, vit: 22, skill: 33, mask: 22 } });
+    const v = g.enterBuilding({ id: 551 }).view;             // Тренировочный полигон
+    expect(v.info.join(' ')).toContain('ещё не перенесена');
+    expect(() => g.enterBuilding({ id: 496 })).toThrow('не найдено'); // status = 0 в оригинале
+  });
+
+  it('надеть вещь из рюкзака', () => {
+    const { engine: g } = makeEngine();
+    g.char.bag = { 54: 1 };                                  // Толстовка, слот 3
+    g.equipItem({ itemId: 54 });
+    expect(g.char.wear[3]).toBe(54);
+    expect(g.char.bag[50]).toBe(1);                          // рубашка ушла в рюкзак
+  });
+
+  it('здоровье восстанавливается вне боя по формуле оригинала (раз в 10 секунд)', () => {
+    const { engine: g, clock } = makeEngine();
+    g.char.hp = 100;
+    g.regen();
+    clock.t += 60_000;
+    g.regen();
+    expect(g.char.hp).toBe(100 + 6 * 9);                     // int(36.6 × (1 + 2/150) × 0.25) = 9
   });
 });
 
 describe('Контент оригинала', () => {
-  it('мобы с именами и уровнями из текстов оригинала', async () => {
-    const { MONSTERS } = await import('../data/monsters.js');
-    expect(MONSTERS[600141]).toMatchObject({ id: 600141, name: 'Крыса', lvl: 2, family: 600140 });
-    expect(MONSTERS[600148]).toMatchObject({ id: 600148, name: 'Шипастый арахноящер', lvl: 5, family: 600146 });
-    for (const m of Object.values(MONSTERS)) expect(m.desc.length).toBeGreaterThan(20);
+  it('мобы зоны новичка — из game.mob_stat', () => {
+    expect(MONSTERS[4]).toMatchObject({ id: 4, name: 'Крыса', lvl: 2, hp: 60, armor: 5, weaponId: 1003 });
+    expect(MONSTERS[7]).toMatchObject({ name: 'Пес вожак', lvl: 5, hp: 160 });
+    expect(MONSTERS[1].attack).toMatchObject({ title: 'Укус клешнями', ap: 20 });
+    for (const id of [1, 2, 3, 4, 5, 6, 7]) expect(MONSTERS[id].desc.length).toBeGreaterThan(10);
   });
 
-  it('пять Семей с цветами из CSS оригинала', async () => {
-    const { FAMILIES } = await import('../data/lore.js');
+  it('пять Семей с цветами из CSS оригинала и «Новичок»', () => {
     expect(FAMILIES.map(f => f.name)).toEqual(['Танталья', 'Ляо-Хань', 'Мамбато', 'Мирошники', 'Полиция']);
     for (const f of FAMILIES) { expect(f.color).toMatch(/^#[0-9a-f]{6}$/); expect(f.text.length).toBeGreaterThan(500); }
-  });
-
-  it('в пабе можно послушать предысторию и расспросить о Семьях', () => {
-    const { engine: g } = makeEngine();
-    const h = g.buildingAction({ id: 1000452, action: 'lore_history' });
-    expect(h.view.text).toContain('Катаклизм');
-    const f = g.buildingAction({ id: 1000452, action: 'lore_families' });
-    expect(f.view.actions).toHaveLength(5);
-    const t = g.buildingAction({ id: 1000452, action: 'lore_family', arg: 3 });
-    expect(t.view.text).toContain('Мамбато');
-  });
-
-  it('задание засчитывает убийства по виду твари (крыса и мутокрыса — обе «крысы»)', () => {
-    const { engine: g } = makeEngine();
-    g.buildingAction({ id: 1000452, action: 'quest_take' });
-    g.quests.onKill(g.char, 600142, 600140); // Мутокрыса — группа «Крысы»
-    g.quests.onKill(g.char, 600144, 600143); // Пес — не крыса
-    expect(g.char.quest.prog).toBe(1);
+    expect(ALL_FACTIONS[10].name).toBe('Новичок');
+    expect(RULES.character.forceJoinFactionFrom).toBe(15);
   });
 });

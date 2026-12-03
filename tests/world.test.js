@@ -1,49 +1,68 @@
 import { describe, it, expect } from 'vitest';
 import { worldToChunk, localToWorld, chunkKey, CHUNK_W, CHUNK_D } from '../core/world/ChunkCoords.js';
 import { WorldCollision } from '../core/world/WorldCollision.js';
-import { CHUNKS } from '../data/chunks/index.js';
+import { CHUNKS, START_CHUNK } from '../data/chunks/index.js';
+import { cellToChunk, chunkToCell } from '../data/chunks/zone.js';
+import { DB } from '../data/registry.js';
 
 const col = new WorldCollision((cx, cy) => CHUNKS[chunkKey(cx, cy)] || null);
+const center = (key) => { const c = cellToChunk(key); return localToWorld(c.cx, c.cy, 0, 0); };
 
-describe('Чанки: одна клетка глобальной карты = один чанк', () => {
+describe('Чанки: одна клетка карты оригинала = один чанк', () => {
   it('перевод координат туда и обратно', () => {
-    for (const [cx, cy, lx, lz] of [[0, 0, 0, 0], [0, 1, -10, 5], [3, -2, 39, -27]]) {
+    for (const [cx, cy, lx, lz] of [[0, 0, 0, 0], [53, -2, -10, 5], [3, -2, 39, -27]]) {
       const w = localToWorld(cx, cy, lx, lz);
       const c = worldToChunk(w.x, w.z);
       expect(c.cx).toBe(cx); expect(c.cy).toBe(cy);
       expect(c.lx).toBeCloseTo(lx); expect(c.lz).toBeCloseTo(lz);
     }
-  });
-
-  it('север (cy+1) лежит в сторону -Z', () => {
     expect(localToWorld(0, 1, 0, 0).z).toBe(-CHUNK_D);
     expect(localToWorld(1, 0, 0, 0).x).toBe(CHUNK_W);
   });
 
-  it('за пределами существующих чанков — непроходимо', () => {
+  it('клетка [x:y] ↔ чанк (x, −y): юг карты — это +Z', () => {
+    expect(cellToChunk('53:2')).toEqual({ cx: 53, cy: -2 });
+    expect(chunkToCell(53, -3)).toBe('53:3');
+    expect(center('53:3').z).toBeGreaterThan(center('53:2').z);
+  });
+
+  it('зона новичка — 11 проходимых клеток из game.map, вокруг — река', () => {
+    const walk = Object.values(CHUNKS).filter(c => !c.blocked);
+    expect(walk.map(c => c.cell).sort()).toEqual(DB.zone.cells);
+    expect(walk).toHaveLength(11);
+    expect(CHUNKS['53_-2'].name).toBe('Лагерь беженцев');
+    expect(START_CHUNK).toEqual({ cx: 53, cy: -2 });
+    for (const c of Object.values(CHUNKS).filter(c => c.blocked)) expect(c.name).toBe('Река');
+  });
+
+  it('река и края карты непроходимы, соседние клетки острова — проходимы', () => {
+    const r = center('53:1');
+    expect(col.isBlocked(r.x, r.z, 0.4)).toBe(true);
     expect(col.isBlocked(0, 200, 0.4)).toBe(true);
-    expect(col.isBlocked(200, 0, 0.4)).toBe(true);
+    const a = center('53:2'), b = center('53:3');
+    expect(col.isBlocked(a.x, (a.z + b.z) / 2, 0.4)).toBe(false); // граница лагеря и двора
   });
 
-  it('стена города непроходима, ворота открыты', () => {
-    expect(col.isBlocked(-10, -28.3, 0.4)).toBe(true);
-    expect(col.isBlocked(0, -28.3, 0.4)).toBe(false);
-  });
-
-  it('у каждой двери можно встать', () => {
+  it('постройки оригинала стоят в своих клетках, у каждой двери можно встать', () => {
+    const camp = CHUNKS['53_-2'].buildings.map(b => b.buildingId);
+    expect(camp).toEqual([490, 492, 551, 581, 605]);
     for (const def of Object.values(CHUNKS)) for (const b of def.buildings.filter(b => b.buildingId)) {
       const w = localToWorld(def.cx, def.cy, b.door.x, b.door.z);
       expect(col.isBlocked(w.x, w.z, 0.4), b.name).toBe(false);
     }
   });
 
-  it('точки появления и возрождения игрока свободны', () => {
-    const city = CHUNKS['0_0'];
-    for (const p of [city.spawnPoint, city.respawnPoint]) expect(col.isBlocked(p.x, p.z, 0.4)).toBe(false);
+  it('точка появления свободна; твари водятся только там, где в оригинале есть популяция', () => {
+    const s = CHUNKS['53_-2'];
+    const p = localToWorld(s.cx, s.cy, s.spawnPoint.x, s.spawnPoint.z);
+    expect(col.isBlocked(p.x, p.z, 0.4)).toBe(false);
+    expect(s.safe).toBe(true);
+    const pops = Object.values(CHUNKS).filter(c => c.spawns).map(c => [c.cell, c.spawns.popId]).sort();
+    expect(pops).toEqual([['52:5', 6], ['54:3', 1]]);
   });
 
-  it('декорации Пустоши расставлены детерминированно', async () => {
-    const again = (await import('../data/chunks/wasteland.js?again')).WASTELAND;
-    expect(again.props).toEqual(CHUNKS['0_1'].props);
+  it('декорации расставлены детерминированно', async () => {
+    const again = (await import('../data/chunks/zone.js?again')).ZONE_CHUNKS;
+    expect(again['52_-3'].props).toEqual(CHUNKS['52_-3'].props);
   });
 });

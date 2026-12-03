@@ -20,6 +20,7 @@ export const PHP_ACTIONS = {
   enterBuilding: 'building.enter',
   buildingAction: 'building.action',
   getCharacterSheet: 'player.sheet',
+  equipItem: 'item.equip',        // надеть вещь (main/item_info: «надеть»)
   startCombat: 'combat.start',
   getCombat: 'combat.get',
   combatSelectTarget: 'combat.target',

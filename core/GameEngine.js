@@ -1,5 +1,5 @@
 import { BALANCE } from '../data/balance.js';
-import { MONSTERS } from '../data/monsters.js';
+import { MONSTERS, MOB_POPS, MOB_GROUPS, RULES, FAMILIES } from '../data/registry.js';
 import { CHUNKS, START_CHUNK } from '../data/chunks/index.js';
 import { createRng } from './Rng.js';
 import { GameError } from './errors.js';
@@ -13,7 +13,7 @@ import { CombatEngine } from './systems/CombatEngine.js';
 import { WorldCollision } from './world/WorldCollision.js';
 import { chunkKey, localToWorld, worldToChunk } from './world/ChunkCoords.js';
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3; // 3 — данные и правила оригинала (навыки вместо опыта, item_id/mob_id)
 
 // GameEngine — авторитетное состояние игры для ЛОКАЛЬНОГО режима.
 // Именно его заменит PHP-сервер: у сервера будут те же методы (см. docs/API.md).
@@ -29,16 +29,22 @@ export class GameEngine {
     this.inv = new InventorySystem();
     this.quests = new QuestSystem();
     this.chars = new CharacterSystem({ formulas: this.F, inventory: this.inv, quests: this.quests });
-    this.econ = new EconomySystem({ inventory: this.inv });
-    this.buildings = new BuildingSystem({ formulas: this.F, characters: this.chars, economy: this.econ, quests: this.quests, rng: this.rng });
-    this.combatEngine = new CombatEngine({ formulas: this.F, characters: this.chars, inventory: this.inv, quests: this.quests, balance, now });
+    this.econ = new EconomySystem({ inventory: this.inv, formulas: this.F });
+    this.buildings = new BuildingSystem({ formulas: this.F, characters: this.chars, economy: this.econ, inventory: this.inv, quests: this.quests, rng: this.rng });
+    this.combatEngine = new CombatEngine({ formulas: this.F, characters: this.chars, inventory: this.inv, quests: this.quests, balance, rules: RULES, now });
     this.collision = new WorldCollision((cx, cy) => this.chunks[chunkKey(cx, cy)] || null);
-    this.char = createCharacter(balance, this._startLocation());
+    this.char = this._newChar();
     this.monsters = new Map();
     this.mseq = 0;
     this.combat = null;
     for (const def of Object.values(chunks)) this._populate(def);
     this.F.takeTraces();
+  }
+
+  _newChar() {
+    const c = createCharacter(RULES, this._startLocation());
+    this.chars.recalc(c);
+    return c;
   }
 
   _startLocation() {
@@ -49,54 +55,77 @@ export class GameEngine {
 
   // ---------- сохранение ----------
   save() { return { version: SAVE_VERSION, char: structuredClone(this.char) }; }
+  // Сохранения версий 1–2 (тестовые правила) несовместимы с правилами оригинала — начинаем заново.
   load(data) {
     if (!data || data.version !== SAVE_VERSION || !data.char) return false;
-    const fresh = createCharacter(this.b, this._startLocation());
-    // миграция сохранений 0.3–0.5: старые выдуманные ID предметов → оригинальные ID
-    const OLD = { pipe: 2000139, machete: 2000031, shotgun: 2000041, jacket: 2000185, vest: 2000172, fist: null };
-    if (data.char.weapon in OLD) data.char.weapon = OLD[data.char.weapon];
-    if (data.char.armor in OLD) data.char.armor = OLD[data.char.armor];
-    this.char = Object.assign(fresh, data.char, { stats: { ...fresh.stats, ...(data.char.stats || {}) } });
+    const fresh = this._newChar();
+    this.char = Object.assign(fresh, data.char, { skills: { ...fresh.skills, ...(data.char.skills || {}) } });
+    if (!this.chunks[chunkKey(this.char.location.cx, this.char.location.cy)]) this.char.location = this._startLocation();
+    this.chars.recalc(this.char);
     return true;
   }
   reset() {
-    this.char = createCharacter(this.b, this._startLocation());
+    this.char = this._newChar();
     this.combat = null;
   }
 
   // ---------- монстры (боты) ----------
+  // Популяция клетки (game.map.pop_id → game.mob_pop → game.mob_group): группа выбирается по весу,
+  // число тварей каждого вида — от num_min до num_max. Сколько групп держать на клетке — ⚠ тест.
   _populate(def) {
-    const s = def.spawns;
-    if (!s) return;
-    for (let k = 0; k < s.count; k++) this._spawnOne(def);
+    if (!def.spawns) return;
+    for (let k = 0; k < 20 && this._aliveIn(def) < this.b.monsters.perCell; k++) this._spawnGroup(def);
   }
 
-  _spawnOne(def) {
-    const s = def.spawns;
+  _aliveIn(def) { let n = 0; for (const m of this.monsters.values()) if (!m.dead && m.cx === def.cx && m.cy === def.cy) n++; return n; }
+
+  _pickGroup(popId) {
+    const pop = MOB_POPS[popId];
+    if (!pop?.groups.length) return null;
+    const total = pop.groups.reduce((a, g) => a + g.weight, 0);
+    let r = this.rng.next() * total;
+    for (const g of pop.groups) { r -= g.weight; if (r <= 0) return MOB_GROUPS[g.groupId]; }
+    return MOB_GROUPS[pop.groups.at(-1).groupId];
+  }
+
+  _spawnGroup(def) {
+    const s = def.spawns, group = this._pickGroup(s.popId);
+    if (!group) return [];
     for (let t = 0; t < 60; t++) {
       const lx = this.rng.range(s.rect.x0, s.rect.x1), lz = this.rng.range(s.rect.z0, s.rect.z1);
-      if (s.avoid?.some(a => lx > a.x0 && lx < a.x1 && lz > a.z0 && lz < a.z1)) continue;
-      const w = localToWorld(def.cx, def.cy, lx, lz);
-      if (this.collision.isBlocked(w.x, w.z, 1)) continue;
-      const zone = s.zones.find(z => lz >= z.z0 && lz < z.z1) || s.zones[0];
-      const type = this.rng.pick(zone.types);
-      const id = 'm' + (++this.mseq);
-      const m = { id, type, cx: def.cx, cy: def.cy, x: +w.x.toFixed(2), z: +w.z.toFixed(2), hp: MONSTERS[type].hp, dead: false, diedAt: 0 };
-      this.monsters.set(id, m);
-      return m;
+      const c = localToWorld(def.cx, def.cy, lx, lz);
+      if (this.collision.isBlocked(c.x, c.z, 1.5)) continue;
+      const out = [];
+      for (const mem of group.members) {
+        const n = this.rng.int(mem.min, mem.max);
+        for (let k = 0; k < n; k++) {
+          let p = null;
+          for (let q = 0; q < 12 && !p; q++) {
+            const x = c.x + this.rng.range(-2.5, 2.5), z = c.z + this.rng.range(-2.5, 2.5);
+            if (!this.collision.isBlocked(x, z, 0.8)) p = { x, z };
+          }
+          if (!p || !MONSTERS[mem.mobId]) continue;
+          const id = 'm' + (++this.mseq);
+          const m = { id, type: mem.mobId, groupId: group.groupId, cx: def.cx, cy: def.cy, x: +p.x.toFixed(2), z: +p.z.toFixed(2), hp: MONSTERS[mem.mobId].hp, dead: false, diedAt: 0 };
+          this.monsters.set(id, m);
+          out.push(m);
+        }
+      }
+      if (out.length) return out;
     }
-    return null;
+    return [];
   }
 
   // Возрождение тварей по времени. Вызывается адаптером перед каждым запросом.
   tick() {
-    const t = this.now();
+    const t = this.now(), touched = new Set();
     for (const m of [...this.monsters.values()]) {
       if (m.dead && t - m.diedAt >= this.b.monsters.respawnMs && !this._inCombat(m.id)) {
         this.monsters.delete(m.id);
-        this._spawnOne(this.chunks[chunkKey(m.cx, m.cy)]);
+        touched.add(chunkKey(m.cx, m.cy));
       }
     }
+    for (const k of touched) this._populate(this.chunks[k]);
   }
 
   _inCombat(id) { return !!this.combat && this.combat.units.some(u => u.id === id); }
@@ -104,7 +133,7 @@ export class GameEngine {
   monstersIn(cx, cy) {
     return [...this.monsters.values()]
       .filter(m => m.cx === cx && m.cy === cy && !m.dead)
-      .map(m => ({ id: m.id, type: m.type, name: MONSTERS[m.type].name, x: m.x, z: m.z, hp: m.hp, maxHp: MONSTERS[m.type].hp, inCombat: this._inCombat(m.id) }));
+      .map(m => ({ id: m.id, type: m.type, name: MONSTERS[m.type].name, lvl: MONSTERS[m.type].lvl, x: m.x, z: m.z, hp: m.hp, maxHp: MONSTERS[m.type].hp, inCombat: this._inCombat(m.id) }));
   }
 
   // ---------- публичные методы (вызываются через адаптер) ----------
@@ -131,6 +160,27 @@ export class GameEngine {
 
   getCharacterSheet() { return { sheet: this.chars.sheet(this.char) }; }
 
+  // Надеть вещь из рюкзака (вне боя).
+  equipItem({ itemId }) {
+    if (this.combat && !this.combat.result) throw new GameError('IN_COMBAT', 'В бою переодеваться некогда');
+    this.inv.equipFromBag(this.char, Number(itemId));
+    this.chars.recalc(this.char);
+    return { player: this.getPlayer() };
+  }
+
+  // Восстановление здоровья вне боя (HealthCalculator::hpPerTick, раз в 10 секунд).
+  regen() {
+    const c = this.char, t = this.now();
+    if (this.combat && !this.combat.result) { c.regenAt = t; return; }
+    if (!c.regenAt) { c.regenAt = t; return; }
+    const ticks = Math.floor((t - c.regenAt) / (RULES.character.hpTickSeconds * 1000));
+    if (ticks <= 0) return;
+    c.regenAt += ticks * RULES.character.hpTickSeconds * 1000;
+    if (c.hp >= c.maxHp) return;
+    const d = this.chars.derived(c);
+    this.chars.heal(c, ticks * this.F.hpPerTick({ con: d.stats.con, level: d.level }, true));
+  }
+
   // ---------- бой ----------
   // payload: { monsterId, playerPos:{x,z}, monsters:[{id,x,z}] } — позиции, которые видит клиент.
   startCombat({ monsterId, playerPos, monsters = [] }) {
@@ -143,7 +193,10 @@ export class GameEngine {
     const pos = (m) => seen.get(m.id) || m;
     const fp = pos(first);
     const C = this.b.combat;
-    const pack = [first, ...[...this.monsters.values()].filter(m => m !== first && !m.dead && m.cx === first.cx && m.cy === first.cy && Math.hypot(pos(m).x - fp.x, pos(m).z - fp.z) < C.packRadius)].slice(0, C.maxPack);
+    // В бой вступает вся группа первой твари (как в оригинале), плюс тех, кто рядом — до maxPack.
+    const near = [...this.monsters.values()].filter(m => m !== first && !m.dead && m.cx === first.cx && m.cy === first.cy &&
+      (m.groupId === first.groupId && Math.hypot(pos(m).x - fp.x, pos(m).z - fp.z) < C.packRadius * 1.5 || Math.hypot(pos(m).x - fp.x, pos(m).z - fp.z) < C.packRadius / 2));
+    const pack = [first, ...near].slice(0, C.maxPack);
     const { combat, events } = this.combatEngine.create({
       char: this.char,
       playerPos,
@@ -199,14 +252,14 @@ export class GameEngine {
     }
     const pp = this.combatEngine.cellPos(cb, this.combatEngine.player(cb).i, this.combatEngine.player(cb).j);
     if (cb.result === 'lose') {
-      const lost = this.F.defeatMoneyLoss(this.char.money);
-      this.char.money -= lost;
+      // Смерть по правилам оригинала: потеря части боевых навыков (HealthCalculator::applyDeathPenalty).
+      const skillLoss = this.chars.applyDeath(this.char);
       this.char.hp = this.F.respawnHp(this.char.maxHp);
       const home = this.chunks[chunkKey(START_CHUNK.cx, START_CHUNK.cy)];
       const r = localToWorld(home.cx, home.cy, home.respawnPoint.x, home.respawnPoint.z);
       this.char.location = { cx: home.cx, cy: home.cy, x: r.x, z: r.z };
       const ev = events.find(e => e.type === 'defeat');
-      Object.assign(ev, { moneyLost: lost, hp: this.char.hp, respawn: { ...this.char.location } });
+      Object.assign(ev, { moneyLost: 0, skillLoss, hp: this.char.hp, respawn: { ...this.char.location } });
     } else {
       const c = worldToChunk(pp.x, pp.z);
       this.char.location = { cx: c.cx, cy: c.cy, x: +pp.x.toFixed(2), z: +pp.z.toFixed(2) };

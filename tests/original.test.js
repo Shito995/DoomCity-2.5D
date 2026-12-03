@@ -1,99 +1,105 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { ORIGINAL_ITEMS, ORIGINAL_MONSTERS, ORIGINAL_FAMILIES, ORIGINAL_LOCATIONS, ORIGINAL_TEXTS } from '../data/original/index.js';
-import { MONSTERS, CATALOG, dataReport } from '../data/registry.js';
+import { DB, ORIGINAL_FAMILIES, ORIGINAL_TEXTS, itemKind } from '../data/original/index.js';
+import { RULES } from '../data/original/rules.js';
+import { MONSTERS, CATALOG, BUILDINGS, SHOPS, MAP, dataReport } from '../data/registry.js';
 import { CHUNKS } from '../data/chunks/index.js';
-import { BUILDINGS } from '../data/buildings.js';
 import { parseCsv, textsFromRows } from '../tools/import/csv.mjs';
+import { buildContent, buildGameSubset, zoneCells } from '../tools/import/import-dump.mjs';
+import { readPgDump } from '../tools/import/pgdump.mjs';
 
-// Каталоги, сгенерированные импортом из CSV оригинала (tools/import/import-texts.mjs).
 const ru = JSON.parse(readFileSync(new URL('../data/original/generated/texts.ru.json', import.meta.url)));
-const mapEn = JSON.parse(readFileSync(new URL('../data/original/generated/map.en.json', import.meta.url)));
+const content = JSON.parse(readFileSync(new URL('../data/original/db/content.json', import.meta.url)));
 
-describe('Сверка с источниками оригинала', () => {
-  it('названия и описания предметов совпадают с текстами оригинала по ID', () => {
-    for (const [id, it] of Object.entries(ORIGINAL_ITEMS)) {
-      expect(it.name, id).toBe(ru[id].name);
-      expect(it.desc, id).toBe(ru[id].short);
-    }
+describe('Сверка с дампом БД оригинала', () => {
+  it('игровой пакет — точная выборка из полного импорта (ничего не изменено вручную)', () => {
+    const again = buildGameSubset(content);
+    expect(again.items).toEqual(DB.items);
+    expect(again.mobs).toEqual(DB.mobs);
+    expect(again.map).toEqual(DB.map);
+    expect(again.buildings).toEqual(DB.buildings);
   });
 
-  it('мобы: имя, уровень, оружие и описание взяты из текста оригинала', () => {
-    for (const [id, m] of Object.entries(ORIGINAL_MONSTERS)) {
-      expect(m.name, id).toBe(ru[id].name.trim());
-      expect(ru[id].short).toContain(`Уровень: ${m.lvl}`);
-      expect(ru[id].short).toContain(m.weaponName);
-      expect(ru[id].short).toContain(m.desc);
-      expect(ru[m.group].name, 'группа ' + m.group).toBe(m.groupName);
-    }
+  it('ключевые значения совпадают с game.item, game.mob_stat, game.start_item', () => {
+    expect(DB.items[27]).toMatchObject({ name: 'Нож «Крысорез»', dam: 70, range: 1, attacks: [10, 12], cost: 50 });
+    expect(DB.items[24]).toMatchObject({ name: 'Кулак', dam: 40, attacks: [1] });
+    expect(DB.mobs[4]).toMatchObject({ name: 'Крыса', level: 2, hp: 60, armor: 5, weaponId: 1003, stats: [35, 70, 10, 45] });
+    expect(DB.startItems).toEqual([{ slot: 301, itemId: 27, state: 50 }, { slot: 3, itemId: 50, state: 30 }, { slot: 4, itemId: 51, state: 30 }, { slot: 5, itemId: 52, state: 30 }]);
+    expect(DB.factions[10].name).toBe('Новичок');
   });
 
-  it('Семьи: имена по ID 4000001…4000004, тексты по 600101…600105', () => {
+  it('зона новичка — связная область проходимых клеток от [53:2]', () => {
+    const z = zoneCells(content, '53:2');
+    expect(z.walkable.sort()).toEqual(DB.zone.cells);
+    expect(DB.map['53:2']).toMatchObject({ name: 'Лагерь беженцев', moveCost: 3, walkable: true });
+    expect(DB.map['54:3'].popId).toBe(1);
+  });
+
+  it('тексты Семей и предыстория совпадают с info_text0 / CSV оригинала', () => {
     for (const f of Object.values(ORIGINAL_FAMILIES)) {
       if (f.nameInfoId) expect(ru[f.nameInfoId].name).toBe(f.name);
       expect(ru[f.textInfoId].short).toBe(f.text);
     }
-  });
-
-  it('места: английский оригинал совпадает с файлом карты', () => {
-    for (const [id, l] of Object.entries(ORIGINAL_LOCATIONS)) {
-      expect(l.nameEn, id).toBe(mapEn[id].name);
-      expect(l.longEn, id).toBe(mapEn[id].long);
-    }
-  });
-
-  it('предыстория — дословно текст #600014', () => {
     expect(ORIGINAL_TEXTS[600014].text).toBe(ru[600014].short);
   });
 });
 
 describe('Оригинальные ID и разделение данных', () => {
-  it('игра использует только оригинальные ID мобов, предметов и зданий', () => {
+  it('игра использует только ID из БД: мобы, предметы, постройки, клетки', () => {
     for (const def of Object.values(CHUNKS)) {
-      for (const z of def.spawns?.zones || []) for (const t of z.types) expect(ORIGINAL_MONSTERS[t], 'моб ' + t).toBeTruthy();
-      for (const b of def.buildings) if (b.buildingId) expect(ORIGINAL_LOCATIONS[b.buildingId], 'здание ' + b.buildingId).toBeTruthy();
-      expect(ORIGINAL_LOCATIONS[def.locationId], 'клетка ' + def.locationId).toBeTruthy();
+      expect(MAP[def.cell], 'клетка ' + def.cell).toBeTruthy();
+      for (const b of def.buildings) if (b.buildingId) expect(content.buildings[b.buildingId], 'постройка ' + b.buildingId).toBeTruthy();
     }
-    for (const id of Object.keys(BUILDINGS)) expect(ORIGINAL_LOCATIONS[id]).toBeTruthy();
-    for (const id of Object.keys(CATALOG)) expect(ORIGINAL_ITEMS[id], 'предмет ' + id).toBeTruthy();
+    for (const id of Object.keys(CATALOG)) expect(content.items[id], 'предмет ' + id).toBeTruthy();
+    for (const id of Object.keys(MONSTERS)) expect(content.mobs[id], 'моб ' + id).toBeTruthy();
+    for (const id of Object.keys(BUILDINGS)) expect(content.buildings[id]).toBeTruthy();
+    for (const [b, s] of Object.entries(SHOPS)) for (const row of s.stock) expect(content.shopItems[b].some(x => x.itemId === row.itemId && x.cost === row.cost)).toBe(true);
   });
 
-  it('подтверждённые поля не перекрываются тестовыми', () => {
-    for (const m of Object.values(MONSTERS)) {
-      for (const k of ['name', 'lvl', 'desc']) expect(m._origin.confirmed).toContain(k);
-      expect(m.attack.n).toBe(ORIGINAL_MONSTERS[m.id].weaponName);
-      expect(m._origin.test).not.toContain('name');
-    }
+  it('вид предмета определяется полями оригинала (слот и навык)', () => {
+    expect(itemKind(DB.items[27])).toBe('weapon');
+    expect(itemKind(DB.items[50])).toBe('armor');
+    expect(itemKind(DB.items[84])).toBe('ammo');
+    expect(itemKind(DB.items[94])).toBe('drink');
+    expect(itemKind(DB.items[5000])).toBe('trophy');
   });
 
-  it('в игровых данных нет графики (иконок, моделей, цветов моделей, скорости анимации)', () => {
-    const visual = ['icon', 'emoji', 'model', 'scale', 'speed', 'art'];
-    for (const v of [...Object.values(MONSTERS), ...Object.values(CATALOG)]) {
-      for (const k of visual) expect(v, `${v.id}.${k}`).not.toHaveProperty(k);
-    }
+  it('в игровых данных нет графики (иконок, моделей, цветов моделей, анимаций)', () => {
+    const forbidden = ['icon', 'mesh', 'model', 'emoji', 'speed', 'scale'];
+    for (const coll of [CATALOG, MONSTERS]) for (const v of Object.values(coll)) for (const k of forbidden) expect(v, `${v.name}.${k}`).not.toHaveProperty(k);
   });
 
-  it('отчёт о данных показывает, что подтверждено, а что тестовое', () => {
-    const r = dataReport().find(x => x.kind === 'monster' && x.id === 600141);
-    expect(r.confirmed).toContain('lvl');
-    expect(r.test).toContain('hp');
+  it('правила оригинала имеют ссылку на источник', () => {
+    for (const [k, v] of Object.entries(RULES)) expect(v.src, k).toBeTruthy();
+  });
+
+  it('отчёт о данных: подтверждённые поля и тестовые', () => {
+    const r = dataReport().find(x => x.kind === 'monster' && x.id === 4);
+    expect(r.confirmed).toEqual(expect.arrayContaining(['name', 'hp', 'armor']));
+    expect(r.test).toEqual(['apFormula']);
   });
 });
 
-describe('Импорт текстов', () => {
-  it('CSV с кавычками, «;» и переносами строк внутри полей', () => {
-    const rows = parseCsv('1;"Имя";;"Текст; с ""кавычками""\nи переносом";\n2;"Б";;"";\n');
-    const t = textsFromRows(rows, { name: 1, short: 3, long: 4 });
-    expect(t[1]).toEqual({ name: 'Имя', short: 'Текст; с "кавычками" и переносом', long: '' });
-    expect(t[2].name).toBe('Б');
+describe('Инструменты импорта', () => {
+  it('pg_dump: COPY-блоки читаются, \\N → null, экранирование снимается', async () => {
+    const { writeFileSync, mkdtempSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const { tmpdir } = await import('node:os');
+    const f = join(mkdtempSync(join(tmpdir(), 'dc-')), 'dump.sql');
+    writeFileSync(f, 'SET search_path = game, pg_catalog;\nCOPY item (item_id, item_name, faction_id) FROM stdin;\n27\tНож\\tострый\t\\N\n\\.\nSET search_path = public, pg_catalog;\nCOPY item (x) FROM stdin;\n1\n\\.\n');
+    const t = readPgDump(f, { schema: 'game' });
+    expect(t.item).toEqual([{ item_id: '27', item_name: 'Нож\tострый', faction_id: null }]);
   });
-});
 
-describe('Импорт из БД (заготовка)', () => {
-  it('строка таблицы переводится в поля новой версии по таблице соответствия', async () => {
-    const { mapRow } = await import('../tools/import/import-db.mjs');
-    const { DB_MAPPING } = await import('../tools/import/db-mapping.mjs');
-    const r = mapRow({ attack_type: 7, bonus_acc: 1.5, bonus_dam: 1, ammo_cost: 2, bonus_crit: 5, ap_cost: 30 }, DB_MAPPING['game.attack_type']);
-    expect(r).toEqual({ acc: 1.5, dam: 1, ammo: 2, crit: 5, ap: 30 });
+  it('белый список: таблицы игроков, логов и платежей не импортируются', async () => {
+    const { CONTENT_TABLES } = await import('../tools/import/import-dump.mjs');
+    for (const t of CONTENT_TABLES) expect(t).not.toMatch(/^(user_|log_|payment|message|chat_|config|server_info|bots)/);
+    expect(Object.keys(buildContent({}))).not.toContain('users');
+  });
+
+  it('CSV оригинала: кавычки, переносы строк и пустые поля', () => {
+    const rows = parseCsv('1;"Имя";;"Текст; с ""кавычками""\nи переносом"\n2;Б;;');
+    expect(rows[0]).toEqual(['1', 'Имя', '', 'Текст; с "кавычками"\nи переносом']);
+    expect(textsFromRows(rows, { name: 1, short: 3 })[1]).toMatchObject({ name: 'Имя', short: 'Текст; с "кавычками" и переносом' });
   });
 });

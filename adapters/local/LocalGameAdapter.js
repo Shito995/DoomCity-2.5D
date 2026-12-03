@@ -2,7 +2,7 @@ import { GameEngine } from '../../core/GameEngine.js';
 import { BALANCE } from '../../data/balance.js';
 import { PREHISTORY } from '../../data/lore.js';
 
-const SAVE_KEY = 'doomcity25d_save_v2';
+const SAVE_KEY = 'doomcity25d_save_v3';
 
 // LocalGameAdapter — тестовый режим без сервера.
 // Внутри работает GameEngine (боты-твари, временные формулы), а наружу отдаётся
@@ -29,6 +29,7 @@ export class LocalGameAdapter {
       enterBuilding: (p) => g.enterBuilding(p),
       buildingAction: (p) => g.buildingAction(p),
       getCharacterSheet: () => g.getCharacterSheet(),
+      equipItem: (p) => g.equipItem(p),
       startCombat: (p) => g.startCombat(p),
       getCombat: () => g.getCombat(),
       combatSelectTarget: combat('selectTarget'),
@@ -54,6 +55,7 @@ export class LocalGameAdapter {
     if (!handler) return { ok: false, error: { code: 'UNKNOWN_METHOD', message: 'Неизвестный метод: ' + method } };
     try {
       g.tick();
+      g.regen();
       const out = handler(JSON.parse(JSON.stringify(params ?? {}))) || {};
       const { events = [], ...data } = out;
       this._persist();

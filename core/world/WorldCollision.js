@@ -19,6 +19,7 @@ export function propSize(p) {
 export function chunkObstacles(def) {
   const o = chunkOrigin(def.cx, def.cy);
   const out = [];
+  if (def.blocked) { out.push({ minX: o.x - 40, maxX: o.x + 40, minZ: o.z - 28, maxZ: o.z + 28 }); return out; } // вода/непроходимая клетка
   const add = (x, z, w, d) => out.push({ minX: o.x + x - w / 2, maxX: o.x + x + w / 2, minZ: o.z + z - d / 2, maxZ: o.z + z + d / 2 });
   for (const b of def.buildings || []) add(b.x, b.z, b.w, b.d);
   for (const p of def.props || []) {

@@ -1,24 +1,19 @@
 import { BALANCE } from '../../data/balance.js';
-import { MONSTERS } from '../../data/monsters.js';
-import { CATALOG } from '../../data/registry.js';
-
-const MEDKIT_ID = 2000300; // «Стимулятор» — аптечка
+import { MONSTERS, CATALOG, ATTACKS, RULES } from '../../data/registry.js';
 import { GameError } from '../errors.js';
 
-// CombatEngine — пошаговый бой по правилам оригинала «Города без надежд»
-// (восстановлено по шаблонам battle/*.tmpl и черновикам формул из GamePHP).
+// CombatEngine — пошаговый бой по правилам оригинала «Города без надежд» (battle.pm, шаблоны battle/*.tmpl).
 //
 // Раунд состоит из двух фаз:
 //   1) ПЛАНИРОВАНИЕ. Игрок набирает действия, каждое стоит ОД: шаг, подойти/отойти к цели [+]/[−],
-//      удар/выстрел, перезарядка, аптечка, ожидание. Можно «Отменить последнее» (ba=1).
-//      Пока ничего не выполняется — растёт только «Затрачено ОД: X / Y».
-//   2) ВЫПОЛНЕНИЕ. «Закончить ход» (ba=2) или конец таймера: запланированные действия игрока
-//      выполняются по очереди вперемешку с действиями тварей. На момент выполнения заново
-//      проверяются дальность, патроны и проходимость: если цель отошла — «Слишком далеко»,
-//      ОД всё равно потрачены (как в оригинале).
+//      атака оружия (атаки и их ОД — из game.attack_type), перезарядка, «Бухнуть» (бутылка лечит), ожидание.
+//      Можно «Отменить последнее» (ba=1). Пока ничего не выполняется — растёт только «Затрачено ОД».
+//   2) ВЫПОЛНЕНИЕ. «Закончить ход» (ba=2) или конец таймера: действия игрока выполняются по очереди
+//      вперемешку с действиями тварей и заново проверяются (дальность, патроны, проходимость).
 //
-// Порядок чередования (игрок, затем каждая тварь по одному действию) — допущение:
-// точный порядок оригинального сервера неизвестен. Меняется в одном месте — _resolve().
+// Формулы попадания, урона, брони и роста навыков — FormulaEngine (оригинал).
+// Допущения (помечены ⚠): порядок чередования действий; ОД моба считаются по формуле игрока;
+// ОД перезарядки = ОД смены оружия (30); поле 7×7 вместо 10×7.
 //
 // Модуль не знает о графике: только клетки (i, j), ОД и числа. Результат — список событий.
 
@@ -27,9 +22,16 @@ export const cheb = (a, b) => Math.max(Math.abs(a.i - b.i), Math.abs(a.j - b.j))
 let seq = 0;
 
 export class CombatEngine {
-  constructor({ formulas, characters, inventory, quests, balance = BALANCE, now = () => Date.now() }) {
-    Object.assign(this, { F: formulas, chars: characters, inv: inventory, quests, b: balance, now });
+  constructor({ formulas, characters, inventory, quests, balance = BALANCE, rules = RULES, now = () => Date.now() }) {
+    Object.assign(this, { F: formulas, chars: characters, inv: inventory, quests, b: balance, R: rules, now });
+    this.moveAp = rules.combat.moveAp;
+    this.waitAp = rules.combat.waitAp;
+    this.reloadAp = rules.combat.equipAp; // ⚠ точная цена перезарядки не найдена — как смена оружия
+    this.drinkAttack = ATTACKS[rules.combat.drinkAttackType];
   }
+
+  // Атаки оружия игрока в формате для боя.
+  attacksOf(W) { return W.attackList.map(a => ({ ...a, n: a.title })); }
 
   // ---------- создание боя ----------
   // monsters: [{ id, type, hp, x, z }] — первый в списке напал первым. Координаты мировые.
@@ -41,7 +43,7 @@ export class CombatEngine {
       id: 'combat' + (++seq), n, cell,
       ox: cx - (n - 1) / 2 * cell, oz: cz - (n - 1) / 2 * cell,
       blocked: [], units: [], round: 0, phase: 'player', plan: [], targetId: null,
-      stats: { dealt: 0, taken: 0, healed: 0 }, loot: { xp: 0, money: 0, items: [] },
+      stats: { dealt: 0, taken: 0, healed: 0 }, loot: { skills: {}, items: [] },
       result: null, roundEndsAt: 0
     };
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
@@ -53,11 +55,13 @@ export class CombatEngine {
     this._place(cb, player, playerPos);
     for (const m of monsters) {
       const d = MONSTERS[m.type];
-      const u = { id: m.id, kind: 'monster', type: m.type, name: d.name, lvl: d.lvl, group: 2, hp: m.hp, maxHp: d.hp, dead: false, i: 0, j: 0 };
+      const u = { id: m.id, kind: 'monster', type: m.type, name: d.name, lvl: d.lvl, group: 2, hp: m.hp, maxHp: d.hp, dead: false, i: 0, j: 0,
+        maxAp: this.F.maxAp({ dex: d.stats[1], level: d.lvl }, true) };
       cb.units.push(u);
       this._place(cb, u, m);
     }
     cb.targetId = this._nearest(cb)?.id || null;
+    char.battles = (char.battles || 0) + 1;
     const events = [{ type: 'combatStart', monsters: this.alive(cb).map(u => ({ id: u.id, name: u.name })) }];
     this._startRound(cb, char, events);
     return { combat: cb, events };
@@ -72,7 +76,7 @@ export class CombatEngine {
   occupied(cb, i, j, except) { return cb.units.some(u => !u.dead && u !== except && u.i === i && u.j === j); }
   free(cb, i, j, except) { return this.inside(cb, i, j) && !cb.blocked[i * cb.n + j] && !this.occupied(cb, i, j, except); }
   timeLeft(cb) { return Math.max(0, Math.ceil((cb.roundEndsAt - this.now()) / 1000)); }
-  maxAp(char) { return this.F.maxAP(char.lvl, true); }
+  maxAp(char) { return char.maxAp; }
 
   _place(cb, u, pos) {
     let best = null, bd = Infinity;
@@ -117,7 +121,7 @@ export class CombatEngine {
     cb.phase = 'player';
     cb.plan = [];
     cb.stats = { dealt: 0, taken: 0, healed: 0 };
-    cb.roundEndsAt = this.now() + this.b.combat.roundSeconds * 1000;
+    cb.roundEndsAt = this.now() + this.R.combat.roundSecondsPve * 1000;
     const t = this.unit(cb, cb.targetId);
     if (!t || t.dead) cb.targetId = this._nearest(cb)?.id || null;
     events.push({ type: 'roundStart', round: cb.round, ap: this.maxAp(char) });
@@ -133,12 +137,13 @@ export class CombatEngine {
   // Состояние «после плана»: где окажется игрок, сколько ОД потрачено, сколько патронов и аптечек останется.
   planState(cb, char) {
     const p = this.player(cb), W = this.inv.weaponOf(char);
-    const s = { i: p.i, j: p.j, used: 0, clip: char.clip, ammo: char.ammo, medkits: char.medkits };
+    const s = { i: p.i, j: p.j, used: 0, clip: char.clip, ammo: this.inv.ammoCount(char, W), medkits: this.inv.drinkCount(char) };
+    const clipMax = this.inv.clipMax(W);
     for (const a of cb.plan) {
       s.used += a.ap;
       if (a.type === 'step') { s.i = a.i; s.j = a.j; }
       else if (a.type === 'attack') s.clip -= a.ammo || 0;
-      else if (a.type === 'reload') { const k = Math.min((W.clip || 0) - s.clip, s.ammo); s.clip += k; s.ammo -= k; }
+      else if (a.type === 'reload') { const k = Math.min(clipMax - s.clip, s.ammo); s.clip += k; s.ammo -= k; }
       else if (a.type === 'medkit') s.medkits--;
     }
     return s;
@@ -159,8 +164,8 @@ export class CombatEngine {
     const { dist, prev } = this.bfs(cb, s, p);
     const k = i * N + j, d = dist[k];
     if (!(d > 0)) throw new GameError('NO_PATH', 'Туда не пройти');
-    const step = this.F.moveCost(1, true);
-    if (s.used + this.F.moveCost(d) > this.maxAp(char)) throw new GameError('NOT_ENOUGH_AP', `Нет ОД: нужно ${d * step}`);
+    const step = this.moveAp;
+    if (s.used + d * step > this.maxAp(char)) throw new GameError('NOT_ENOUGH_AP', `Нет ОД: нужно ${d * step}`);
     const path = [];
     for (let c = k; c !== s.i * N + s.j; c = prev[c]) path.unshift({ i: Math.floor(c / N), j: c % N });
     for (const c of path) cb.plan.push({ type: 'step', i: c.i, j: c.j, ap: step, label: 'Шаг' });
@@ -183,43 +188,43 @@ export class CombatEngine {
       if (sign < 0 ? d < bd : d > bd) { bd = d; best = { i: ni, j: nj }; }
     }
     if (!best) throw new GameError(sign < 0 ? 'CANT_APPROACH' : 'CANT_RETREAT', sign < 0 ? 'Ближе подойти нельзя' : 'Отойти некуда');
-    return this._push(cb, char, { type: 'step', ...best, ap: this.F.moveCost(1), label: sign < 0 ? `Подойти к «${t.name}»` : `Отойти от «${t.name}»` });
+    return this._push(cb, char, { type: 'step', ...best, ap: this.moveAp, label: sign < 0 ? `Подойти к «${t.name}»` : `Отойти от «${t.name}»` });
   }
 
   attack(cb, char, { attackIndex, targetId }) {
     this._requirePlanning(cb);
-    const W = this.inv.weaponOf(char), a = W.attacks[attackIndex];
+    const W = this.inv.weaponOf(char), a = this.attacksOf(W)[attackIndex];
     if (!a) throw new GameError('BAD_ATTACK', 'Нет такой атаки');
     const t = this._target(cb, targetId ?? cb.targetId);
     const s = this.planState(cb, char);
     // порядок проверок как в шаблоне оригинала: патроны → ОД → дальность
     if (a.ammo && s.clip < a.ammo) throw new GameError('NO_AMMO', 'Нет патронов');
     if (s.used + a.ap > this.maxAp(char)) throw new GameError('NOT_ENOUGH_AP', 'Нет ОД');
-    if (cheb(s, t) > W.range) throw new GameError('OUT_OF_RANGE', 'Слишком далеко');
+    if (cheb(s, t) > this.reach(W, a)) throw new GameError('OUT_OF_RANGE', 'Слишком далеко');
     cb.targetId = t.id;
     return this._push(cb, char, { type: 'attack', index: attackIndex, targetId: t.id, ap: a.ap, ammo: a.ammo || 0, label: `${a.n} → ${t.name}` });
   }
 
   reload(cb, char) {
     this._requirePlanning(cb);
-    const W = this.inv.weaponOf(char), s = this.planState(cb, char);
-    if (!W.clip) throw new GameError('NO_CLIP', 'Это оружие не заряжается');
-    if (s.clip >= W.clip) throw new GameError('CLIP_FULL', 'Уже заряжено');
+    const W = this.inv.weaponOf(char), s = this.planState(cb, char), clipMax = this.inv.clipMax(W);
+    if (!clipMax) throw new GameError('NO_CLIP', 'Это оружие не заряжается');
+    if (s.clip >= clipMax) throw new GameError('CLIP_FULL', 'Уже заряжено');
     if (s.ammo <= 0) throw new GameError('NO_AMMO', 'Нет патронов');
-    return this._push(cb, char, { type: 'reload', ap: this.b.ap.reloadCost, label: 'Зарядить' });
+    return this._push(cb, char, { type: 'reload', ap: this.reloadAp, label: 'Зарядить' });
   }
 
   useMedkit(cb, char) {
     this._requirePlanning(cb);
     const s = this.planState(cb, char);
-    if (s.medkits <= 0) throw new GameError('NO_MEDKIT', 'Нет аптечек');
+    if (s.medkits <= 0) throw new GameError('NO_MEDKIT', 'Нечего выпить');
     if (char.hp >= char.maxHp) throw new GameError('FULL_HP', 'Здоровье полное');
-    return this._push(cb, char, { type: 'medkit', ap: this.b.ap.medkitCost, label: 'Аптечка' });
+    return this._push(cb, char, { type: 'medkit', ap: this.drinkAttack.ap, label: this.drinkAttack.title });
   }
 
   wait(cb, char) {
     this._requirePlanning(cb);
-    return this._push(cb, char, { type: 'wait', ap: this.b.ap.waitCost, label: 'Ждать' });
+    return this._push(cb, char, { type: 'wait', ap: this.waitAp, label: 'Ждать' });
   }
 
   cancelLast(cb) {
@@ -274,7 +279,7 @@ export class CombatEngine {
   _resolve(cb, char, events) {
     const queue = [...cb.plan];
     cb.plan = [];
-    const ap = new Map(this.alive(cb).map(u => [u.id, MONSTERS[u.type].ap]));
+    const ap = new Map(this.alive(cb).map(u => [u.id, u.maxAp]));
     for (let guard = 0; guard < 500; guard++) {
       let acted = false;
       if (queue.length) { this._execPlayer(cb, char, queue.shift(), events); acted = true; }
@@ -299,11 +304,11 @@ export class CombatEngine {
         events.push({ type: 'move', unitId: 'player', path: [{ i: a.i, j: a.j }], ap: a.ap });
         return;
       case 'attack': {
-        const t = this.unit(cb, a.targetId), atk = W.attacks[a.index];
+        const t = this.unit(cb, a.targetId), atk = this.attacksOf(W)[a.index];
         if (!t || t.dead) return this._fail(events, 'player', a.label, 'Цель уже повержена');
         if (atk.ammo && char.clip < atk.ammo) return this._fail(events, 'player', a.label, 'Нет патронов');
         const dist = cheb(p, t);
-        if (dist > W.range) return this._fail(events, 'player', a.label, 'Слишком далеко');
+        if (dist > this.reach(W, atk)) return this._fail(events, 'player', a.label, 'Слишком далеко');
         if (atk.ammo) char.clip -= atk.ammo;
         this._strike(cb, char, { attacker: p, target: t, weapon: W, attack: atk, distance: dist, events });
         return;
@@ -315,10 +320,12 @@ export class CombatEngine {
         return;
       }
       case 'medkit': {
-        if (char.medkits <= 0) return this._fail(events, 'player', a.label, 'Нет аптечек');
-        const h = this.F.medkitHeal({ hp: char.hp, maxHp: char.maxHp, heal: CATALOG[MEDKIT_ID].heal });
-        char.medkits--; char.hp += h; cb.stats.healed += h;
-        events.push({ type: 'heal', unitId: 'player', amount: h, ap: a.ap });
+        const drink = this.inv.drinks(char)[0];
+        if (!drink) return this._fail(events, 'player', a.label, 'Нечего выпить');
+        const h = this.F.drinkHeal({ itemDam: drink.item.dam, skill6: char.skills[6], hp: char.hp, maxHp: char.maxHp });
+        this.inv.takeFromBag(char, drink.item.id);
+        char.hp += h; cb.stats.healed += h;
+        events.push({ type: 'heal', unitId: 'player', amount: h, ap: a.ap, item: drink.item.name });
         return;
       }
       case 'wait':
@@ -328,11 +335,12 @@ export class CombatEngine {
 
   // Одно действие твари за проход: ударить, если достаёт, иначе шаг к игроку.
   _monsterAction(cb, char, u, apLeft, events) {
-    const d = MONSTERS[u.type], p = this.player(cb), N = cb.n, step = this.F.moveCost(1, true);
+    const d = MONSTERS[u.type], p = this.player(cb), N = cb.n, step = this.moveAp;
     const ap = apLeft.get(u.id) || 0, dist = cheb(u, p);
+    if (!d.attack) { apLeft.set(u.id, 0); return false; }
     if (dist <= d.range && ap >= d.attack.ap) {
       apLeft.set(u.id, ap - d.attack.ap);
-      this._strike(cb, char, { attacker: u, target: p, weapon: { range: d.range }, attack: d.attack, distance: dist, events });
+      this._strike(cb, char, { attacker: u, target: p, weapon: d.weapon, attack: d.attack, distance: dist, events });
       return true;
     }
     if (dist > d.range && ap >= step) {
@@ -353,60 +361,87 @@ export class CombatEngine {
     return false;
   }
 
-  _fighterStats(cb, char, unit) {
-    if (unit.kind === 'player') return { level: char.lvl, ...char.stats };
-    const d = MONSTERS[unit.type];
-    return { level: d.lvl, ...d.stats };
+  // ⚠ Поле боя оригинала непрерывное (бойцы сближаются вплотную), а у нас — клетки: соседняя клетка = 1.
+  // Расстояние между центрами клеток уменьшаем на полклетки, чтобы удар вплотную считался как в оригинале.
+  effDistance(cells) { return Math.max(0, cells - 0.5); }
+
+  // Дальность атаки: дальность оружия + бонус дальности типа атаки (game.attack_type.bonus_range).
+  reach(W, a) { return Math.max(1, (W.range || 1) + (a?.range || 0)); }
+
+  // Боевые параметры бойца для формул оригинала.
+  _fighter(char, unit) {
+    if (unit.kind === 'player') {
+      const d = this.chars.derived(char);
+      return { isMob: false, level: d.level, str: d.stats.str, dex: d.stats.dex, con: d.stats.con, luck: d.stats.wit,
+        skills: char.skills, armor: d.armor, hp: char.hp, maxHp: char.maxHp, battles: char.battles || 0 };
+    }
+    const m = MONSTERS[unit.type];
+    const sk = Object.fromEntries(m.skills.map((v, k) => [k + 1, v]));
+    return { isMob: true, level: m.lvl, str: m.stats[0], dex: m.stats[1], con: m.stats[2], luck: m.stats[3],
+      skills: sk, armor: this.F.mobArmor({ armor: m.armor, armorFlat: m.armorFlat || 0 }, true), hp: unit.hp, maxHp: unit.maxHp };
   }
 
-  // Попадание и урон по формулам (черновики оригинала, см. FormulaEngine и data/balance.js).
+  // Удар по формулам оригинала (battle.pm): меткость → дальность → уворот → шанс → крит → урон → броня.
   _strike(cb, char, { attacker, target, weapon, attack, distance, events }) {
-    const F = this.F, ranged = weapon.range > 1;
-    const as = this._fighterStats(cb, char, attacker), ts = this._fighterStats(cb, char, target);
-    let acc = F.accuracy({ skill: as.skill, dex: as.dex, vit: as.vit, level: as.level, attackAcc: attack.acc || 1, ranged });
-    if (ranged) acc = +(acc * F.rangeFactor({ distance, weaponRange: weapon.range })).toFixed(2);
-    const eva = F.evasion({ mask: ts.mask, dex: ts.dex, vit: ts.vit, level: ts.level });
-    const chance = F.hitChance({ accuracy: acc, evasion: eva, targetLevel: ts.level });
+    const F = this.F, A = this._fighter(char, attacker), T = this._fighter(char, target);
+    const skillId = weapon.skill, ranged = !this.R.combat.contactSkills.includes(skillId);
+    const shield = A.isMob && !T.isMob && T.battles < 10 && A.level < 10 ? { hp: char.hp, maxHp: char.maxHp } : null;
+    const acc = F.accuracy({ skill: A.skills[skillId], dex: A.dex, level: A.level, attackAcc: attack.acc || 1, newbieShield: shield });
+    const range = F.rangeCoefficient({ skillId, distance: this.effDistance(distance), weaponRange: this.reach(weapon, attack) });
+    const eva = F.evasion({ mask: T.skills[8] || 5, dex: T.dex, luck: T.luck, level: T.level });
+    const chance = F.hitChance({ range, accuracy: acc.accuracy, overflow: acc.overflow, evasion: eva });
     const hit = F.rollHit(chance);
-    const ev = { type: 'attack', attackerId: attacker.id, targetId: target.id, attack: attack.n, ranged, ap: attack.ap, chance, hit, crit: false, damage: 0 };
+    const ev = { type: 'attack', attackerId: attacker.id, targetId: target.id, attack: attack.n || attack.title, ranged, ap: attack.ap, chance, hit, crit: false, damage: 0 };
     events.push(ev);
-    if (!hit) { ev.targetHp = target.kind === 'player' ? char.hp : target.hp; return; }
-    const crit = F.rollCrit(attack.crit || 0);
-    let dmg;
-    if (attacker.kind === 'player') dmg = F.playerDamage({ min: attack.dmg[0], max: attack.dmg[1], str: char.str, crit });
-    else {
-      dmg = F.monsterDamage({ min: attack.dmg[0], max: attack.dmg[1], armor: this.inv.armorDef(char) });
-      if (crit) dmg = Math.round(dmg * this.b.combat.critMult);
+    if (!hit) {
+      ev.targetHp = target.kind === 'player' ? char.hp : target.hp;
+      if (target.kind === 'player') this._gain(cb, char, 8, F.evasionSkillGain({ range, attackerLevel: A.level, defenderLevel: T.level, luck: T.luck, current: char.skills[8], pyramid: F.pyramid(char.skills, 8) * F.noobMultiplier(T.level) }), events);
+      return;
     }
+    const crit = F.rollCrit(F.critChance({ luck: A.luck, attackCrit: attack.crit || 0 }));
+    const ammo = attack.ammo && attacker.kind === 'player' ? this.inv.ammoItemFor(weapon) : null;
+    const dr = F.damageRange({ weaponDam: weapon.dam, attackDam: attack.dam || 1, ammoDam: ammo?.dam || 0, skillId, skill: A.skills[skillId] || 5, str: A.str, isMob: A.isMob });
+    const raw = F.rollDamage(dr);
+    const m = F.mitigate({ damage: raw, armorPercent: T.armor.percent, armorFlat: T.armor.flat, crit, targetIsMob: T.isMob });
+    const dmg = m.damage;
     ev.crit = crit;
     ev.damage = dmg;
     if (target.kind === 'player') {
       char.hp = Math.max(0, char.hp - dmg);
       cb.stats.taken += dmg;
       ev.targetHp = char.hp;
+      this._gain(cb, char, 7, F.armorSkillGain({ absorbed: m.absorbed, attackerLevel: A.level, defenderLevel: T.level, luck: T.luck, current: char.skills[7], pyramid: F.pyramid(char.skills, 7) * F.noobMultiplier(T.level) }), events);
     } else {
+      const applied = Math.min(target.hp, dmg);
       target.hp = Math.max(0, target.hp - dmg);
       cb.stats.dealt += dmg;
       ev.targetHp = target.hp;
+      this._gain(cb, char, skillId, F.skillGain({ damage: applied, oppLevel: T.level, ownLevel: A.level, luck: A.luck, current: char.skills[skillId], pyramid: F.pyramid(char.skills, skillId) * F.noobMultiplier(A.level), skillId }), events);
       if (target.hp <= 0) this._kill(cb, char, target, events);
     }
+  }
+
+  // Рост навыка бойца (до 15 уровня — в 5 раз быстрее, NOOB_EXP_HALAVA).
+  _gain(cb, char, skillId, amount, events) {
+    if (!(amount > 0)) return;
+    cb.loot.skills[skillId] = +((cb.loot.skills[skillId] || 0) + amount).toFixed(4);
+    for (const e of this.chars.addSkill(char, skillId, amount)) if (e.type === 'levelUp') events.push(e);
   }
 
   _kill(cb, char, u, events) {
     u.dead = true;
     const d = MONSTERS[u.type];
-    const money = this.F.lootMoney(d.money);
-    char.money += money;
     char.kills++;
-    cb.loot.xp += d.xp;
-    cb.loot.money += money;
     const items = [];
-    if (this.F.rollDrop(MEDKIT_ID, this.b.loot.medkitDropChance)) { char.medkits++; items.push({ id: MEDKIT_ID, name: CATALOG[MEDKIT_ID].name, amount: 1 }); }
-    if (d.ammoDrop && this.F.rollDrop(d.ammoDrop.itemId, d.ammoDrop.chance)) { const n = this.F.lootAmmo(d.ammoDrop.amount); char.ammo += n; items.push({ id: d.ammoDrop.itemId, name: CATALOG[d.ammoDrop.itemId]?.name, amount: n }); }
+    for (const dr of d.drops || []) {
+      if (!this.F.rollDrop(dr.itemId, dr.p)) continue;
+      const n = this.F.dropCount([dr.min || 1, dr.max || 1]), it = CATALOG[dr.itemId];
+      this.inv.addToBag(char, dr.itemId, n);
+      items.push({ id: dr.itemId, name: it?.name || String(dr.itemId), amount: n });
+    }
     cb.loot.items.push(...items);
-    this.quests.onKill(char, u.type, d.family);
-    events.push({ type: 'death', unitId: u.id, reward: { xp: d.xp, money, items } });
-    events.push(...this.chars.gainXp(char, d.xp));
+    this.quests.onKill(char, u.type);
+    events.push({ type: 'death', unitId: u.id, reward: { items } });
     if (cb.targetId === u.id) cb.targetId = this._nearest(cb)?.id || null;
   }
 
@@ -421,7 +456,7 @@ export class CombatEngine {
     const W = this.inv.weaponOf(char), t = this.unit(cb, cb.targetId);
     const planning = cb.phase === 'player' && !cb.result;
     const s = this.planState(cb, char), maxAp = this.maxAp(char), left = maxAp - s.used;
-    const step = this.b.ap.moveCost;
+    const step = this.moveAp, clipMax = this.inv.clipMax(W), atks = this.attacksOf(W);
     const reachable = [];
     if (planning) {
       const { dist } = this.bfs(cb, s, this.player(cb));
@@ -429,30 +464,30 @@ export class CombatEngine {
     }
     const tDist = t && !t.dead ? cheb(s, t) : null;
     const reasonFor = (ap, extra) => !planning ? 'Ход сделан' : extra || (ap > left ? 'Нет ОД' : null);
-    const actions = W.attacks.map((a, index) => {
-      let r = !planning ? 'Ход сделан' : !t || t.dead ? 'Нет цели' : a.ammo && s.clip < a.ammo ? 'Нет патронов' : a.ap > left ? 'Нет ОД' : tDist > W.range ? 'Слишком далеко' : null;
+    const actions = atks.map((a, index) => {
+      let r = !planning ? 'Ход сделан' : !t || t.dead ? 'Нет цели' : a.ammo && s.clip < a.ammo ? 'Нет патронов' : a.ap > left ? 'Нет ОД' : tDist > this.reach(W, a) ? 'Слишком далеко' : null;
       return { id: 'attack', index, label: a.n, ap: a.ap, enabled: !r, reason: r };
     });
-    if (W.clip) {
-      const ap = this.b.ap.reloadCost;
-      const r = reasonFor(ap, planning && (s.clip >= W.clip ? 'Заряжено' : s.ammo <= 0 ? 'Нет патронов' : null));
+    if (clipMax) {
+      const ap = this.reloadAp;
+      const r = reasonFor(ap, planning && (s.clip >= clipMax ? 'Заряжено' : s.ammo <= 0 ? 'Нет патронов' : null));
       actions.push({ id: 'reload', label: '🔄 Зарядить', ap, enabled: !r, reason: r });
     }
     {
-      const ap = this.b.ap.medkitCost;
-      const r = reasonFor(ap, planning && (s.medkits <= 0 ? 'Нет аптечек' : char.hp >= char.maxHp ? 'Здоровье полное' : null));
-      actions.push({ id: 'medkit', label: `💊 Аптечка ×${s.medkits}`, ap, enabled: !r, reason: r });
+      const ap = this.drinkAttack.ap, best = this.inv.drinks(char)[0];
+      const r = reasonFor(ap, planning && (s.medkits <= 0 ? 'Нечего выпить' : char.hp >= char.maxHp ? 'Здоровье полное' : null));
+      actions.push({ id: 'medkit', label: `🍶 ${this.drinkAttack.title}${best ? ': ' + best.item.name : ''} ×${s.medkits}`, ap, enabled: !r, reason: r });
     }
     return {
       id: cb.id, round: cb.round, phase: cb.phase, result: cb.result,
-      secondsLeft: this.timeLeft(cb), roundSeconds: this.b.combat.roundSeconds,
+      secondsLeft: this.timeLeft(cb), roundSeconds: this.R.combat.roundSecondsPve,
       grid: { n: cb.n, cell: cb.cell, ox: cb.ox, oz: cb.oz, blocked: cb.blocked.map(Boolean) },
       ap: left, apUsed: s.used, maxAp, moveCost: step,
       plan: cb.plan.map(a => ({ type: a.type, label: a.label, ap: a.ap, ...(a.type === 'step' ? { i: a.i, j: a.j } : {}) })),
       planPos: { i: s.i, j: s.j },
       units: cb.units.map(u => ({
         id: u.id, kind: u.kind, type: u.type || null, name: u.name, group: u.group, lvl: u.kind === 'player' ? char.lvl : u.lvl,
-        desc: u.kind === 'monster' ? MONSTERS[u.type].desc : null, weaponName: u.kind === 'monster' ? MONSTERS[u.type].attack.n : null,
+        desc: u.kind === 'monster' ? MONSTERS[u.type].desc : null, weaponName: u.kind === 'monster' ? MONSTERS[u.type].weapon?.name || null : null,
         i: u.i, j: u.j, dead: !!u.dead,
         hp: u.kind === 'player' ? char.hp : u.hp, maxHp: u.kind === 'player' ? char.maxHp : u.maxHp,
         distance: u.kind === 'monster' && !u.dead ? cheb(s, u) : null,
@@ -463,12 +498,12 @@ export class CombatEngine {
       reachable,
       actions,
       turn: {
-        wait: { ap: this.b.ap.waitCost, enabled: planning && left >= this.b.ap.waitCost },
+        wait: { ap: this.waitAp, enabled: planning && left >= this.waitAp },
         cancel: { enabled: planning && cb.plan.length > 0 },
         endTurn: { enabled: planning },
         flee: { enabled: planning && cb.plan.length === 0, reason: cb.plan.length ? 'Только пока не потрачены ОД' : null }
       },
-      weapon: { id: W.id, name: W.name, range: W.range, clip: s.clip, clipMax: W.clip || 0, ammo: s.ammo },
+      weapon: { id: W.id, name: W.name, range: W.range, clip: s.clip, clipMax, ammo: s.ammo },
       stats: { ...cb.stats },
       loot: cb.result ? structuredClone(cb.loot) : null
     };

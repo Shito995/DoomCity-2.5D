@@ -1,8 +1,11 @@
-import { chunkKey } from '../../core/world/ChunkCoords.js';
-import { CITY } from './city.js';
-import { WASTELAND } from './wasteland.js';
+import { ZONE_CHUNKS, START_CELL, cellToChunk } from './zone.js';
+import { RULES } from '../registry.js';
 
-// Все известные чанки тестового мира. Ключ — "cx_cy" (клетка глобальной карты).
-// Когда подключится оригинал, чанки будет отдавать сервер (метод getChunk).
-export const CHUNKS = Object.fromEntries([CITY, WASTELAND].map(c => [chunkKey(c.cx, c.cy), c]));
-export const START_CHUNK = { cx: 0, cy: 0 };
+// Все чанки мира. Ключ — "cx_cy". Чанки строятся из карты оригинала (data/chunks/zone.js).
+// Когда подключится сервер оригинала, чанки будет отдавать он (метод getChunk).
+export const CHUNKS = ZONE_CHUNKS;
+const start = cellToChunk(RULES.start.cell || START_CELL);
+export const START_CHUNK = start;
+// Точка появления в стартовой клетке (локальные координаты) — у центра лагеря.
+CHUNKS[`${start.cx}_${start.cy}`].spawnPoint = { x: 0, z: 4 };
+CHUNKS[`${start.cx}_${start.cy}`].respawnPoint = { x: 0, z: 4 };
