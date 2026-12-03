@@ -1,0 +1,12 @@
+node_modules/
+dist/
+dist-standalone/
+coverage/
+.DS_Store
+*.log
+# секреты и локальные настройки — никогда не коммитить
+.env
+.env.*
+!.env.example
+*.pem
+*.key

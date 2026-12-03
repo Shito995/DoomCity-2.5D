@@ -1,0 +1,28 @@
+{
+  "name": "doomcity-2.5d",
+  "private": true,
+  "version": "0.3.0",
+  "description": "Город без надежд — 2.5D клиент (Three.js) с отделённой игровой логикой и адаптерами Local/PHP",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vite build",
+    "build:standalone": "vite build --mode standalone",
+    "build:all": "npm run build && npm run build:standalone",
+    "preview": "vite preview",
+    "test": "vitest run --passWithNoTests",
+    "test:watch": "vitest",
+    "prepare": "git config core.hooksPath .githooks || true"
+  },
+  "dependencies": {
+    "three": "0.128.0"
+  },
+  "devDependencies": {
+    "vite": "^5.4.11",
+    "vite-plugin-singlefile": "^2.0.3",
+    "vitest": "^2.1.8"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
