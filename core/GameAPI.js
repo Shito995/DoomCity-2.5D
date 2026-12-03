@@ -14,6 +14,7 @@ export const API_METHODS = [
   'init', 'getPlayer', 'getChunk', 'getChunkMonsters', 'reportPosition',
   'enterBuilding', 'buildingAction', 'getCharacterSheet',
   'startCombat', 'getCombat', 'combatSelectTarget', 'combatMove', 'combatAttack',
+  'combatApproach', 'combatRetreat', 'combatCancelLast', 'combatRandomTarget',
   'combatReload', 'combatUseMedkit', 'combatWait', 'combatEndTurn', 'combatFlee', 'finishCombat',
   'resetProgress'
 ];
@@ -81,6 +82,10 @@ export class GameAPI {
   getCombat() { return this.call('getCombat'); }
   combatSelectTarget(targetId) { return this.call('combatSelectTarget', { targetId }); }
   combatMove(i, j) { return this.call('combatMove', { i, j }); }
+  combatApproach(targetId) { return this.call('combatApproach', { targetId }); }
+  combatRetreat(targetId) { return this.call('combatRetreat', { targetId }); }
+  combatCancelLast() { return this.call('combatCancelLast'); }
+  combatRandomTarget() { return this.call('combatRandomTarget'); }
   combatAttack(attackIndex, targetId) { return this.call('combatAttack', { attackIndex, targetId }); }
   combatReload() { return this.call('combatReload'); }
   combatUseMedkit() { return this.call('combatUseMedkit'); }

@@ -9,6 +9,7 @@
 // переданный в options.headers. Токены НЕ хранятся в коде и репозитории.
 
 // Имена действий на сервере. Если в оригинале они называются иначе — правьте только эту таблицу.
+// В комментариях — коды ba= из шаблонов оригинала (battle/battle.tmpl), которым соответствует действие.
 export const PHP_ACTIONS = {
   init: 'init',
   getPlayer: 'player.get',
@@ -22,14 +23,18 @@ export const PHP_ACTIONS = {
   startCombat: 'combat.start',
   getCombat: 'combat.get',
   combatSelectTarget: 'combat.target',
-  combatMove: 'combat.move',
-  combatAttack: 'combat.attack',
-  combatReload: 'combat.reload',
-  combatUseMedkit: 'combat.medkit',
-  combatWait: 'combat.wait',
-  combatEndTurn: 'combat.endTurn',
-  combatFlee: 'combat.flee',
-  finishCombat: 'combat.finish'
+  combatMove: 'combat.move',            // ba=52 (шаг по карте боя, ba2 = 0/90/180/270)
+  combatApproach: 'combat.approach',    // ba=50 [+]
+  combatRetreat: 'combat.retreat',      // ba=51 [−]
+  combatCancelLast: 'combat.cancel',    // ba=1  «Отменить последнее»
+  combatRandomTarget: 'combat.random',  // ba=8  «Выбрать случайного противника»
+  combatAttack: 'combat.attack',        // ba=100 / ba=101 (атака 1 / 2), ba2 = предмет
+  combatReload: 'combat.reload',        // ba=14 «Зарядить»
+  combatUseMedkit: 'combat.medkit',     // ba=100 с предметом skill_id=6 (лечение)
+  combatWait: 'combat.wait',            // ba=30 «Ждать (10 ОД)»
+  combatEndTurn: 'combat.endTurn',      // ba=2  «Закончить ход»
+  combatFlee: 'combat.flee',            // ba=5  «Сбежать из боя»
+  finishCombat: 'combat.finish'         // ba=3 / ba=4 выход из боя
 };
 
 export class PHPGameAdapter {

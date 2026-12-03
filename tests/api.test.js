@@ -40,6 +40,18 @@ describe('GameAPI + LocalGameAdapter', () => {
     expect(r2.player.hp).toBe(50);
   });
 
+  it('планирование через API: [+], отмена, ОД', async () => {
+    const api = local();
+    const m = (await api.getChunk(0, 1)).data.monsters[0];
+    const st = await api.startCombat({ monsterId: m.id, playerPos: { x: m.x, z: m.z + 4 }, monsters: [] });
+    const t = st.data.combat.targetId;
+    const a = await api.combatApproach(t);
+    expect(a.data.combat.apUsed).toBe(10);
+    const c = await api.combatCancelLast();
+    expect(c.data.combat.plan).toEqual([]);
+    expect((await api.combatRandomTarget()).ok).toBe(true);
+  });
+
   it('полный сценарий: чанк → бой → ход → завершение', async () => {
     const api = local();
     const ch = await api.getChunk(0, 1);
@@ -52,14 +64,9 @@ describe('GameAPI + LocalGameAdapter', () => {
     expect(end.ok).toBe(true);
     expect(end.events[0].type).toBe('turnEnd');
     let s = end.data.combat;
-    for (let k = 0; k < 20 && !s.result; k++) {
-      const p = s.units.find(u => u.id === 'player');
-      const flee = s.turn.flee.enabled;
-      if (flee) { s = (await api.combatFlee()).data.combat; break; }
-      const target = s.reachable.find(r => r.i === 0 || r.j === 0 || r.i === s.grid.n - 1 || r.j === s.grid.n - 1);
-      if (target) s = (await api.combatMove(target.i, target.j)).data.combat;
-      else s = (await api.combatEndTurn()).data.combat;
-      expect(p).toBeTruthy();
+    if (!s.result) {
+      expect(s.turn.flee.enabled).toBe(true);
+      s = (await api.combatFlee()).data.combat;
     }
     expect(s.result).toBeTruthy();
     const fin = await api.finishCombat();

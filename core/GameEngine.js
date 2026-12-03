@@ -51,7 +51,8 @@ export class GameEngine {
   save() { return { version: SAVE_VERSION, char: structuredClone(this.char) }; }
   load(data) {
     if (!data || data.version !== SAVE_VERSION || !data.char) return false;
-    this.char = Object.assign(createCharacter(this.b, this._startLocation()), data.char);
+    const fresh = createCharacter(this.b, this._startLocation());
+    this.char = Object.assign(fresh, data.char, { stats: { ...fresh.stats, ...(data.char.stats || {}) } });
     return true;
   }
   reset() {
@@ -164,7 +165,11 @@ export class GameEngine {
       medkit: () => ce.useMedkit(cb, this.char),
       wait: () => ce.wait(cb, this.char),
       endTurn: () => ce.endTurn(cb, this.char),
-      flee: () => ce.flee(cb, this.char)
+      flee: () => ce.flee(cb, this.char),
+      approach: () => ce.approach(cb, this.char, params),
+      retreat: () => ce.retreat(cb, this.char, params),
+      cancelLast: () => ce.cancelLast(cb, this.char),
+      randomTarget: () => ce.randomTarget(cb, this.char)
     };
     if (!handlers[type]) throw new GameError('BAD_ACTION', 'Неизвестное действие');
     const { events } = handlers[type]();

@@ -10,7 +10,10 @@ export const BALANCE = {
     startMedkits: 1,
     hpPerLevel: 12,
     strPerLevel: 1,
-    xpPerLevel: 50
+    xpPerLevel: 50,
+    // характеристики как в оригинале: ловкость, сообразительность, навык оружия, маскировка
+    startStats: { dex: 20, vit: 20, skill: 30, mask: 20 },
+    statsPerLevel: { dex: 2, vit: 2, skill: 3, mask: 2 }
   },
   ap: {
     base: 100,
@@ -26,16 +29,18 @@ export const BALANCE = {
     roundSeconds: 90,
     maxPack: 3,        // сколько тварей может напасть вместе
     packRadius: 7,
-    critChance: 0.1,
+    critBase: 0.05,     // базовый шанс крита; атака может добавлять свой бонус (crit)
     critMult: 1.6,
+    // Формулы попадания взяты из черновиков оригинала (GamePHP/game_other/test.pl и scripts/accuracy.pl):
+    //   меткость = min((навык^0.8 + ловкость^0.7 + сообр.^0.5 + уровень^0.8) * бонусАтаки * множитель / 2 + бонус^0.9, 500)
+    //   уворот   = min(маскировка^0.8 + ловкость^0.7 + сообр.^0.5 + уровень^0.8 + бонус^0.9, 500)
+    //   шанс     = clamp((0.5 - уровеньЦели/240) + (меткость - уворот)/150, 0, 0.9)
+    //   дальний бой: меткость *= distantPeak * sin(1.5 * (π/50 + π*дистанция / (2*дальность)))
     hit: {
-      playerMelee: 0.88,
-      playerRangedBase: 0.95,
-      playerRangedMin: 0.45,
-      monsterMelee: 0.78,
-      monsterRangedBase: 0.85,
-      monsterRangedMin: 0.4,
-      rangedFalloff: 0.08 // минус к шансу за каждую клетку дистанции
+      meleeMult: 1.2,    // cont_b в test.pl
+      rangedMult: 1.0,   // для дальнего боя множитель даёт функция дистанции
+      distantPeak: 1.5,  // PG_DISTANT в accuracy.pl
+      maxChance: 0.9
     }
   },
   medkit: { heal: 30 },

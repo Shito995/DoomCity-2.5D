@@ -18,12 +18,22 @@ describe('FormulaEngine (тестовые формулы)', () => {
     expect(F().moveCost(3)).toBe(30);
   });
 
-  it('шанс попадания: ближний бой постоянный, дальний падает с дистанцией и не ниже минимума', () => {
+  it('меткость, уворот и шанс попадания по формулам оригинала', () => {
     const f = F();
-    expect(f.hitChance({ attacker: 'player', ranged: false, distance: 1 })).toBe(0.88);
-    expect(f.hitChance({ attacker: 'player', ranged: true, distance: 1 })).toBeCloseTo(0.87);
-    expect(f.hitChance({ attacker: 'player', ranged: true, distance: 20 })).toBe(0.45);
-    expect(f.hitChance({ attacker: 'monster', ranged: true, distance: 20 })).toBe(0.4);
+    const acc = f.accuracy({ skill: 30, dex: 20, vit: 20, level: 1, ranged: false });
+    expect(acc).toBeCloseTo((30 ** 0.8 + 20 ** 0.7 + 20 ** 0.5 + 1) * 1.2 / 2, 1);
+    const eva = f.evasion({ mask: 20, dex: 20, vit: 20, level: 1 });
+    expect(eva).toBeCloseTo(20 ** 0.8 + 20 ** 0.7 + 20 ** 0.5 + 1, 1);
+    expect(f.hitChance({ accuracy: 50, evasion: 50, targetLevel: 0 })).toBe(0.5);
+    expect(f.hitChance({ accuracy: 500, evasion: 0, targetLevel: 1 })).toBe(0.9);
+    expect(f.hitChance({ accuracy: 0, evasion: 500, targetLevel: 1 })).toBe(0);
+  });
+
+  it('дальний бой: точнее всего на середине дальности оружия', () => {
+    const f = F();
+    const mid = f.rangeFactor({ distance: 2, weaponRange: 4 });
+    expect(mid).toBeGreaterThan(f.rangeFactor({ distance: 1, weaponRange: 4 }));
+    expect(mid).toBeGreaterThan(f.rangeFactor({ distance: 4, weaponRange: 4 }));
   });
 
   it('урон игрока: база в пределах оружия + сила, крит умножает', () => {

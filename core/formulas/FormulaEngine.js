@@ -36,7 +36,7 @@ export class FormulaEngine {
   }
   levelUpGains(lvl) {
     const p = this.b.player;
-    return this._t('levelUpGains', { lvl }, { maxHp: p.hpPerLevel, str: p.strPerLevel });
+    return this._t('levelUpGains', { lvl }, { maxHp: p.hpPerLevel, str: p.strPerLevel, stats: { ...p.statsPerLevel } });
   }
 
   // ---------- очки действий ----------
@@ -45,20 +45,37 @@ export class FormulaEngine {
   }
 
   // ---------- бой ----------
-  hitChance({ attacker, ranged, distance }, quiet) {
+  // Меткость атакующего (черновик оригинала, test.pl).
+  accuracy({ skill, dex, vit, level, attackAcc = 1, ranged, accBonus = 0 }, quiet) {
     const h = this.b.combat.hit;
-    let c;
-    if (attacker === 'player') c = ranged ? Math.max(h.playerRangedMin, h.playerRangedBase - h.rangedFalloff * distance) : h.playerMelee;
-    else c = ranged ? Math.max(h.monsterRangedMin, h.monsterRangedBase - h.rangedFalloff * distance) : h.monsterMelee;
-    return this._t('hitChance', { attacker, ranged, distance }, +c.toFixed(4), quiet);
+    const mult = ranged ? h.rangedMult : h.meleeMult;
+    const base = skill ** 0.8 + dex ** 0.7 + vit ** 0.5 + level ** 0.8;
+    const v = Math.min(base * attackAcc * mult / 2 + Math.max(0, accBonus) ** 0.9, 500);
+    return this._t('accuracy', { skill, dex, vit, level, attackAcc, ranged, accBonus }, +v.toFixed(2), quiet);
+  }
+  // Уворот цели (черновик оригинала, test.pl).
+  evasion({ mask, dex, vit, level, evaBonus = 0 }, quiet) {
+    const v = Math.min(mask ** 0.8 + dex ** 0.7 + vit ** 0.5 + level ** 0.8 + Math.max(0, evaBonus) ** 0.9, 500);
+    return this._t('evasion', { mask, dex, vit, level, evaBonus }, +v.toFixed(2), quiet);
+  }
+  // Поправка дальнего боя от дистанции (черновик оригинала, accuracy.pl): лучше всего — на середине дальности.
+  rangeFactor({ distance, weaponRange }, quiet) {
+    const v = Math.max(0.01, this.b.combat.hit.distantPeak * Math.sin(1.5 * (Math.PI / 50 + Math.PI * distance / (2 * weaponRange))));
+    return this._t('rangeFactor', { distance, weaponRange }, +v.toFixed(3), quiet);
+  }
+  // Вероятность попадания (черновик оригинала, test.pl).
+  hitChance({ accuracy, evasion, targetLevel }, quiet) {
+    const p = (0.5 - targetLevel / 240) + (accuracy - evasion) / 150;
+    const v = Math.max(0, Math.min(this.b.combat.hit.maxChance, p));
+    return this._t('hitChance', { accuracy, evasion, targetLevel }, +v.toFixed(4), quiet);
   }
   rollHit(chance) {
     const roll = this.rng.next();
     return this._t('rollHit', { chance, roll: +roll.toFixed(4) }, roll < chance);
   }
-  rollCrit() {
+  rollCrit(bonus = 0) {
     const roll = this.rng.next();
-    const chance = this.b.combat.critChance;
+    const chance = this.b.combat.critBase + bonus;
     return this._t('rollCrit', { chance, roll: +roll.toFixed(4) }, roll < chance);
   }
   playerDamage({ min, max, str, crit }) {

@@ -5,6 +5,7 @@ export function createCharacter(balance = BALANCE, location = { cx: 0, cy: 0, x:
   return {
     lvl: p.startLevel, xp: 0,
     hp: p.startHp, maxHp: p.startHp, str: 0,
+    stats: { ...p.startStats },
     money: p.startMoney, medkits: p.startMedkits,
     ammo: 0, clip: 0,
     weapon: null, armor: null,
@@ -32,6 +33,7 @@ export class CharacterSystem {
       c.maxHp += g.maxHp;
       c.hp = c.maxHp;
       c.str += g.str;
+      for (const k in g.stats) c.stats[k] = (c.stats[k] || 0) + g.stats[k];
       events.push({ type: 'levelUp', lvl: c.lvl, gains: g });
     }
     return events;
@@ -46,7 +48,7 @@ export class CharacterSystem {
     const a = this.inv.armorOf(c);
     return {
       lvl: c.lvl, xp: c.xp, xpToNext: this.F.xpToNext(c.lvl, true),
-      hp: c.hp, maxHp: c.maxHp, str: c.str,
+      hp: c.hp, maxHp: c.maxHp, str: c.str, stats: { ...c.stats },
       maxAp: this.F.maxAP(c.lvl, true),
       money: c.money, medkits: c.medkits, ammo: c.ammo, clip: c.clip,
       kills: c.kills,
@@ -65,6 +67,10 @@ export class CharacterSystem {
         ['Здоровье', `${s.hp} / ${s.maxHp}`],
         ['Опыт', `${s.xp} / ${s.xpToNext}`],
         ['Сила (к урону)', '+' + s.str],
+        ['Ловкость', s.stats.dex],
+        ['Сообразительность', s.stats.vit],
+        ['Навык оружия', s.stats.skill],
+        ['Маскировка', s.stats.mask],
         ['Очки действий (ОД)', s.maxAp],
         ['Оружие', `${s.weapon.icon} ${s.weapon.name} (дальн. ${s.weapon.range})`],
         ['Броня', s.armor ? `${s.armor.icon} ${s.armor.name} (+${s.armor.def})` : '—'],

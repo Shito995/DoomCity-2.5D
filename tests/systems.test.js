@@ -62,7 +62,7 @@ describe('Экономика, инвентарь, здания, задания',
     const { engine: g } = makeEngine();
     g.char.hp = 10;
     const ev = g.chars.gainXp(g.char, 55);
-    expect(ev).toEqual([{ type: 'levelUp', lvl: 2, gains: { maxHp: 12, str: 1 } }]);
-    expect(g.char).toMatchObject({ lvl: 2, xp: 5, maxHp: 62, hp: 62, str: 1 });
+    expect(ev).toEqual([{ type: 'levelUp', lvl: 2, gains: { maxHp: 12, str: 1, stats: { dex: 2, vit: 2, skill: 3, mask: 2 } } }]);
+    expect(g.char).toMatchObject({ lvl: 2, xp: 5, maxHp: 62, hp: 62, str: 1, stats: { dex: 22, vit: 22, skill: 33, mask: 22 } });
   });
 });
