@@ -1,0 +1,91 @@
+// GameAPI — единственная дверь между клиентом и игровой логикой.
+//
+// • Все методы асинхронные (Promise), поэтому переход с LocalGameAdapter на
+//   PHPGameAdapter не требует переписывать интерфейс.
+// • Клиент НИЧЕГО не считает сам: здоровье, деньги, опыт, ОД, попадания и награды
+//   приходят только в ответах API.
+// • Каждый вызов пишется в журнал (для режима отладки).
+//
+// Формат ответа (конверт) — одинаковый для всех адаптеров:
+//   { ok: true,  data: {...}, events: [...], player: {...}, debug: { formulas: [...] } }
+//   { ok: false, error: { code, message }, player?: {...}, debug?: {...} }
+
+export const API_METHODS = [
+  'init', 'getPlayer', 'getChunk', 'getChunkMonsters', 'reportPosition',
+  'enterBuilding', 'buildingAction', 'getCharacterSheet',
+  'startCombat', 'getCombat', 'combatSelectTarget', 'combatMove', 'combatAttack',
+  'combatReload', 'combatUseMedkit', 'combatWait', 'combatEndTurn', 'combatFlee', 'finishCombat',
+  'resetProgress'
+];
+
+export class GameAPI {
+  constructor(adapter, { logSize = 60 } = {}) {
+    this.adapter = adapter;
+    this.logSize = logSize;
+    this.log = [];
+    this.player = null;
+    this.listeners = new Map();
+    this.seq = 0;
+  }
+
+  get adapterName() { return this.adapter.name || 'unknown'; }
+
+  on(event, fn) {
+    if (!this.listeners.has(event)) this.listeners.set(event, new Set());
+    this.listeners.get(event).add(fn);
+    return () => this.listeners.get(event).delete(fn);
+  }
+
+  emit(event, payload) {
+    for (const fn of this.listeners.get(event) || []) fn(payload);
+  }
+
+  async call(method, params = {}) {
+    const t0 = Date.now();
+    let res;
+    try {
+      res = await this.adapter.request(method, params);
+      if (!res || typeof res.ok !== 'boolean') res = { ok: false, error: { code: 'BAD_RESPONSE', message: 'Некорректный ответ сервера' } };
+    } catch (e) {
+      res = { ok: false, error: { code: 'NETWORK', message: 'Нет связи с сервером: ' + (e?.message || e) } };
+    }
+    const entry = { id: ++this.seq, method, params, ms: Date.now() - t0, response: res };
+    this.log.unshift(entry);
+    if (this.log.length > this.logSize) this.log.length = this.logSize;
+    this.emit('call', entry);
+    if (res.player) {
+      this.player = res.player;
+      this.emit('player', res.player);
+    }
+    if (!res.ok) this.emit('error', res.error);
+    return res;
+  }
+
+  // ---------- общие ----------
+  init() { return this.call('init'); }
+  getPlayer() { return this.call('getPlayer'); }
+  resetProgress() { return this.call('resetProgress'); }
+
+  // ---------- мир ----------
+  getChunk(cx, cy) { return this.call('getChunk', { cx, cy }); }
+  getChunkMonsters(cx, cy) { return this.call('getChunkMonsters', { cx, cy }); }
+  reportPosition(x, z) { return this.call('reportPosition', { x, z }); }
+
+  // ---------- здания и персонаж ----------
+  enterBuilding(id) { return this.call('enterBuilding', { id }); }
+  buildingAction(id, action, arg) { return this.call('buildingAction', { id, action, arg }); }
+  getCharacterSheet() { return this.call('getCharacterSheet'); }
+
+  // ---------- бой ----------
+  startCombat(payload) { return this.call('startCombat', payload); }
+  getCombat() { return this.call('getCombat'); }
+  combatSelectTarget(targetId) { return this.call('combatSelectTarget', { targetId }); }
+  combatMove(i, j) { return this.call('combatMove', { i, j }); }
+  combatAttack(attackIndex, targetId) { return this.call('combatAttack', { attackIndex, targetId }); }
+  combatReload() { return this.call('combatReload'); }
+  combatUseMedkit() { return this.call('combatUseMedkit'); }
+  combatWait() { return this.call('combatWait'); }
+  combatEndTurn() { return this.call('combatEndTurn'); }
+  combatFlee() { return this.call('combatFlee'); }
+  finishCombat() { return this.call('finishCombat'); }
+}
