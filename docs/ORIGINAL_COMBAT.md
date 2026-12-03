@@ -1,5 +1,7 @@
 # Бой оригинала «Города без надежд» — что известно
 
+> ⚠ Исторический файл (до 0.6). Сейчас правила взяты из кода сервера — см. **[COMBAT.md](COMBAT.md)**.
+
 Источники: `Shito995/doomsity_perl_hph` (шаблоны `battle/*.tmpl`, `profile/*battle*.tmpl`)
 и `Shito995/GamePHP` (`game_other/test.pl`, `game_other/scripts/accuracy.pl`, `game_other/scripts/dps.pl`).
 Кода игрового сервера (порт 2200) и дампа БД пока нет, поэтому точные числа неизвестны.

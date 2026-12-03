@@ -22,21 +22,32 @@
 | startCombat(p) | combat.start | `{monsterId, playerPos:{x,z}, monsters:[{id,x,z}]}` | `{combat: Combat}` |
 | getCombat() | combat.get | — | `{combat \| null}` |
 | combatSelectTarget(id) | combat.target | `{targetId}` | `{combat}` |
-| combatMove(i, j) | combat.move | `{i, j}` | `{combat}` — шаги добавляются в план |
+| combatMove(angle) | combat.move | `{angle}` | `{combat}` — шаг на 1 под углом (0 восток, 90 юг) в план |
 | combatApproach(id) | combat.approach | `{targetId}` | `{combat}` — [+] шаг к цели в план |
 | combatRetreat(id) | combat.retreat | `{targetId}` | `{combat}` — [−] шаг от цели в план |
 | combatCancelLast() | combat.cancel | — | `{combat}` — убрать последнее из плана |
 | combatRandomTarget() | combat.random | — | `{combat}` |
-| combatAttack(index, targetId) | combat.attack | `{attackIndex, targetId}` | `{combat}` + events |
-| combatReload() | combat.reload | — | `{combat}` + events |
+| combatAttack(attackSlot, targetId, hand) | combat.attack | `{attackSlot, targetId, hand}` | `{combat}` — атака 1/2 оружием руки `main`/`left` |
+| combatReload() | combat.reload | — | `{combat}` |
+| combatUnload() | combat.unload | — | `{combat}` |
+| combatEquip(itemId) | combat.equip | `{itemId}` | `{combat}` — взять из рюкзака в руку (30 ОД) |
+| combatRemove(hand) | combat.remove | `{hand}` | `{combat}` — снять (10 ОД) |
+| combatPerk(perkId) | combat.perk | `{perkId}` | `{combat}` |
 | combatUseMedkit() | combat.medkit | — | `{combat}` + events |
 | combatWait() | combat.wait | — | `{combat}` + events |
 | combatEndTurn() | combat.endTurn | — | `{combat}` + events: выполнение всего плана и ходов тварей |
 | combatFlee() | combat.flee | — | `{combat}` + events |
-| finishCombat() | combat.finish | — | `{result, location}` |
+| finishCombat() | combat.finish | — | `{result, location, lab?}` |
+| labInfo() | lab.info | — | `{lab: {mobs, weapons, armor, ammo, drinks, perks, factions, attacks}}` — режим теста боя |
+| labStartCombat(setup) | lab.start | `{mobs:[{mobId,count}], weapon, left, wear, bag, skills, factionId, perks, hp, distance, seed}` | `{combat}` |
+| labSimulate(setup, n) | lab.simulate | `{setup, n}` | `{sim}` — N боёв, итоги и сверка с формулами |
+
+В событии `attack` поле `calc` содержит весь расчёт удара (ОД, шкала, дистанция, меткость, уворот, шанс, крит,
+урон, броня, бонусы, броски каждого выстрела) и точные аргументы формул для сверки (`calc.args`, `calc.exact`).
+Подробно — [COMBAT.md](COMBAT.md).
 
 ## Как идёт раунд
-Методы `combatMove/Approach/Retreat/Attack/Reload/UseMedkit/Wait` **только планируют** действие и тратят ОД из
+Методы `combatMove/Approach/Retreat/Attack/Reload/Unload/Equip/Remove/Perk/UseMedkit/Wait` **только планируют** действие и тратят ОД из
 запаса раунда. Ничего не выполняется, пока не вызван `combatEndTurn` или не кончилось время.
 В ответе на `combatEndTurn` приходят события выполнения: `move`, `attack`, `fail`, `death`, …, затем `roundSummary` и `roundStart`.
 

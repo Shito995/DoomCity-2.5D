@@ -9,10 +9,11 @@
 npm install
 npm run dev               # http://localhost:5173 (с --host — доступно и с телефона в той же сети)
 npm test                  # автотесты игровых механик
+npm run parity            # сверка боевых формул с PHP-оригиналом и боя с формулами
 npm run build             # сайт в dist/ (игра + редактор)
 npm run build:standalone  # один файл dist-standalone/index.html для телефона
 ```
-Параметры адреса: `?debug=1` открывает режим отладки, `?seed=123` фиксирует случайности,
+Параметры адреса: `?debug=1` открывает режим отладки, `?lab=1` — режим тестирования боя (он же кнопка ⚔), `?seed=123` фиксирует случайности,
 а `?server=php&api=https://сайт/api.php` переключает игру на PHP-сервер.
 
 ## Структура
@@ -24,7 +25,7 @@ data/        оружие, броня, монстры, задания, мага�
 assets/      models/ textures/ portraits/ sounds/
 editor/      редактор карты и чанков (заготовка)
 tests/       автотесты (vitest)
-docs/        ARCHITECTURE.md, API.md, PHP_INTEGRATION.md, TESTING.md
+docs/        ARCHITECTURE.md, API.md, COMBAT.md, DATA.md, MAPPING.md, PHP_INTEGRATION.md, TESTING.md
 ```
 
 ## Публикация

@@ -22,7 +22,7 @@
 | `game.faction` (1–5, 10 «Новичок») + цвета `.fraction_N` | `FACTIONS` | ✅ |
 | `game.respawn`, `start_item` (partner 0), `reg_defined_params` | старт и возрождение | ✅ старт [53:2] — подтверждён владельцем |
 | `game.quest_list`, `quest_building` | список заданий Штаба (показ) | 🟡 шаги `quest_turn` — ⬜, задания в игре — ⚠ тест |
-| `game.perk`, `perk_need` | импортированы в `content.json` | ⬜ |
+| `game.perk`, `perk_need` | `PERKS` (все 89), условия в `perkConditions` | ✅ |
 | `game.level_delta`, `skill`, `slot`, `stat` | справочники | ✅ |
 
 ## Правила (код сервера)
@@ -31,19 +31,24 @@
 | Уровень и характеристики из навыков (`LevelStatCalculator`, ALTERNATIVE_LEVEL) | `FormulaEngine.levelAndStats` | ✅ |
 | Макс. здоровье, ОД (`DerivedStatsCalculator`) | `maxHp`, `maxAp` | ✅ (бонусы вещей `game.bonus` — ⬜) |
 | Регенерация (`hpPerTick`, раз в 10 с) | `GameEngine.regen` | ✅ |
-| Меткость, уворот, дальность, шанс, крит (`battle.pm:592-688`) | `accuracy`, `evasion`, `rangeCoefficient`, `hitChance`, `critChance` | ✅ |
-| Защита новичка: моб < 10 ур. против бойца < 10 боёв (`battle.pm:629`) | `accuracy({ newbieShield })` | ✅ |
-| Урон min/max, броня процентом и безусловная, крит (`battle.pm:645-760`) | `damageRange`, `mitigate` | ✅ |
+| `CombatFormulaCalculator.php` (все формулы боя) | `core/formulas/combatMath.js` (те же имена) | ✅ сверено с PHP, `tests/parity.test.js` |
+| Защита новичка: моб < 10 ур. против бойца < 10 боёв (`battle.pm:629`) | `accuracyFromRaw(100·hp/maxHp)` в `_execAttack` | ✅ |
+| `CombatService::resolveRound/resolveAttack` (порядок действий, выстрелы, взрыв) | `CombatEngine._resolve`, `_execAttack`, `_blast` | ✅ |
+| Состояния: опьянение, оглушение, кровотечение, слепота | `effects`, `_effects`, конец раунда | ✅ |
+| Износ оружия и брони, поломка (`weaponStateCost`, `armorStateCost`) | `_weaponUse`, `_armorWear` | ✅ |
+| Бонусы вещей и перков (`EquipmentCalculator`, `BattlePerks`) | `CharacterSystem.bonusSources`, `perk` | ✅ |
+| ИИ мобов (`com_battle.pm`) | `CombatEngine._mobPlans` | ✅ |
 | Рост навыков (оружие, броня, уворот), пирамида, NOOB_EXP_HALAVA ×5 до 15 ур. | `skillGain`, `armorSkillGain`, `evasionSkillGain`, `pyramid`, `noobMultiplier` | ✅ (где именно умножается ×5 — ⚠ допущение) |
-| Бутылки лечат («Бухнуть», атака 200) | `drinkHeal` | ✅ (опьянение — ⬜) |
-| Смерть: −0.05 к боевым навыкам > 15 (`applyDeathPenalty`) | `deathPenalty`, `CharacterSystem.applyDeath` | ✅ (шок смерти — ⬜; здоровье после смерти — ⚠ тест) |
+| Бутылки лечат (навык 6, атака на себя) + опьянение `consumableDrunkAdd` | `useMedkit`, `maximumHealing` | ✅ |
+| Смерть в PvE: навыки не теряются (`DeathSkillPenaltyPolicy`), hp 0, шок, дроп с 15 ур. | `GameEngine._onDeath`, `deathShockSeconds` | ✅ |
+| Смерть в PvP: −0.05 к боевым навыкам | `deathPenalty`, `CharacterSystem.applyDeathPenalty` | ✅ (PvP — 0.15) |
 | Цены магазина и скупки (`Shop/PawnPriceCalculator`) | `shopPrice`, `pawnPrice` | ✅ до 15 ур. (запасы магазина — ⬜) |
 | Госпиталь (`hospitalHealCost`) | `hospitalCost` | ✅ |
 | Выбор Семьи на 15 ур. (`TestGame.pm:3874`, `COM_END_KMB`, `FactionChoiceService`) | `GameEngine.chooseFaction`, `gate()`, `FactionUI` | ✅ |
 | Бонус Семьи (`game.bonus`, bonus_id = faction_id) | `CharacterSystem.bonuses` → формулы боя | ✅ (бонусы званий по рейтингу — ⬜) |
 | Столица Семьи (`game.respawn`, city 0), квартал (`map.faction_owner`) | чанки кварталов, `_homeChunk` | ✅ |
-| ОД моба | формула игрока | ⚠ допущение |
-| Поле боя 10×7, непрерывные координаты | поле 7×7 клеток, расстояние − 0.5 клетки | ⚠ адаптация |
+| ОД моба: max(10, 10 + ловкость) | `_mobUnit` | ✅ |
+| Поле боя 10×7, непрерывные координаты | `CombatEngine` (x, y дробные) | ✅ |
 
 ## Функции и экраны
 | Оригинал (шаблон / действие) | Новая версия (API / модуль) | Статус |
@@ -53,15 +58,16 @@
 | ba=2 закончить ход | `combatEndTurn` | ✅ |
 | ba=3/4 выйти из боя | `finishCombat` | ✅ |
 | ba=5 сбежать (только при 0 ОД) | `combatFlee` | ✅ |
-| ba=8 случайный противник | `combatRandomTarget` | ✅ (кнопки в интерфейсе пока нет) |
-| ba=11/12/13 надеть/снять в бою | — | ⬜ |
-| ba=14/15 зарядить/разрядить | `combatReload` / — | 🟡 |
+| ba=8 случайный противник | `combatRandomTarget` | ✅ |
+| ba=11/12/13 взять в руку / снять в бою | `combatEquip` / `combatRemove` | ✅ |
+| ba=14/15 зарядить/разрядить | `combatReload` / `combatUnload` | ✅ |
 | ba=30 ждать 10 ОД (премиум) | `combatWait` (без премиума) | 🟡 |
 | ba=50/51 [+]/[−] дистанция | `combatApproach` / `combatRetreat` | ✅ |
-| ba=52 шаг по карте боя | `combatMove` (клетка) | ✅ |
-| ba=100/101 атака 1/2 | `combatAttack(index)` | ✅ |
-| ba=200 перк | — | ⬜ |
-| Меткость, уворот, шанс, дистанция (`test.pl`, `accuracy.pl`) | `FormulaEngine.accuracy/evasion/hitChance/rangeFactor` | 🟡 черновики оригинала |
+| ba=52 шаг по карте боя (угол) | `combatMove(angle)` | ✅ |
+| ba=100/101 атака 1/2 | `combatAttack(attackSlot, targetId, hand)` | ✅ |
+| ba=200 перк | `combatPerk` | ✅ |
+| — (нет в оригинале) режим тестирования боя | `labInfo`, `labStartCombat`, `labSimulate`, `LabUI` | ✅ только для разработки |
+| Меткость, уворот, шанс, дистанция | `combatMath.js` | ✅ по `CombatFormulaCalculator.php` |
 | `building/hospital` | — | ⬜ (пункт 4) |
 | `building/auct` (аукцион) | — | ⬜ |
 | `building/workshop` (ремонт) | — | ⬜ |
