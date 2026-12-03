@@ -53,6 +53,12 @@ export class CombatController {
     const res = await this.api.labStartCombat({ ...setup, anchor: { x: +pos.x.toFixed(2), z: +pos.z.toFixed(2) } });
     this.starting = false;
     if (!res.ok) { this.ui.toast(res.error.message); return; }
+    this.startTemp(res);
+  }
+
+  // Бой с тварями, которых нет на карте (режим теста, руины): модели создаются на время боя.
+  startTemp(res) {
+    const pos = this.player.position;
     const meshes = new Map([['player', this.player.mesh]]);
     this.labMeshes = [];
     for (const u of res.data.combat.units) {

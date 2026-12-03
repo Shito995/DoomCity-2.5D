@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { makeMonsterModel, animModel } from './models.js';
 import { monsterVisual } from './visuals.js';
 import { CLIENT_CONFIG } from '../config.js';
@@ -5,6 +6,29 @@ import { chunkOrigin, CHUNK_W, CHUNK_D } from '../../core/world/ChunkCoords.js';
 
 const turn = (cur, target, k) => { let d = target - cur; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return cur + d * Math.min(1, k); };
 const rnd = (a, b) => a + Math.random() * (b - a);
+
+// Табличка над тварью: имя, [уровень] и полоска здоровья (числа — из API).
+function drawPlate(pl, m) {
+  const cv = pl.cv, g = cv.getContext('2d');
+  g.clearRect(0, 0, cv.width, cv.height);
+  g.font = 'bold 30px sans-serif'; g.textAlign = 'center'; g.lineWidth = 6; g.strokeStyle = 'rgba(0,0,0,0.85)';
+  const t = `${m.name} [${m.lvl}]`;
+  g.strokeText(t, 160, 34); g.fillStyle = '#ffe0b0'; g.fillText(t, 160, 34);
+  const w = 200, k = Math.max(0, Math.min(1, m.hp / (m.maxHp || 1)));
+  g.fillStyle = 'rgba(0,0,0,0.75)'; g.fillRect(60, 46, w, 14);
+  g.fillStyle = k > 0.5 ? '#5ec95e' : k > 0.25 ? '#e0b040' : '#e05040'; g.fillRect(62, 48, (w - 4) * k, 10);
+  pl.tex.needsUpdate = true;
+  pl.hp = m.hp;
+}
+function makePlate(m, height) {
+  const cv = document.createElement('canvas'); cv.width = 320; cv.height = 64;
+  const tex = new THREE.CanvasTexture(cv);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, fog: false, depthTest: false, transparent: true }));
+  sp.scale.set(3.2, 0.64, 1); sp.renderOrder = 10;
+  const pl = { sp, cv, tex, height, hp: null };
+  drawPlate(pl, m);
+  return pl;
+}
 
 // Отображение тварей и их «бродилка» (чисто визуальная).
 // Сколько их, где они живут и сколько у них здоровья — решает сервер.
@@ -26,9 +50,11 @@ export class MonsterView {
         mesh.position.set(m.x, 0, m.z);
         mesh.rotation.y = Math.random() * 6;
         this.render.scene.add(mesh);
-        it = { id: m.id, type: m.type, name: m.name, cx, cy, mesh, home: { x: m.x, z: m.z }, speed: monsterVisual(m.type).speed, wander: null, wanderT: 0, ph: 0, stun: 0, inCombat: false };
+        const plate = makePlate(m, 1.6 * (monsterVisual(m.type).scale || 1) + 0.6);
+        this.render.scene.add(plate.sp);
+        it = { id: m.id, type: m.type, name: m.name, lvl: m.lvl, hp: m.hp, maxHp: m.maxHp, cx, cy, mesh, plate, home: { x: m.x, z: m.z }, speed: monsterVisual(m.type).speed, wander: null, wanderT: 0, ph: 0, stun: 0, inCombat: false };
         this.items.set(m.id, it);
-      } else if (!it.inCombat) it.home = { x: m.x, z: m.z };
+      } else if (!it.inCombat) { it.home = { x: m.x, z: m.z }; it.hp = m.hp; if (it.plate.hp !== m.hp) drawPlate(it.plate, it); }
     }
     for (const it of [...this.items.values()]) {
       if (it.cx === cx && it.cy === cy && !ids.has(it.id) && !it.inCombat) this.remove(it.id);
@@ -39,6 +65,7 @@ export class MonsterView {
     const it = this.items.get(id);
     if (!it) return;
     this.render.scene.remove(it.mesh);
+    if (it.plate) { this.render.scene.remove(it.plate.sp); it.plate.tex.dispose(); it.plate.sp.material.dispose(); }
     this.items.delete(id);
   }
 
@@ -56,7 +83,20 @@ export class MonsterView {
 
   // canAggro — можно ли сейчас нападать (игрок не в безопасной зоне, не в бою и т.д.)
   // onTrigger(id) — тварь подошла вплотную: клиент просит сервер начать бой.
+  // Положение табличек: над моделью; в бою табличка скрыта (там своя панель).
+  placePlates() {
+    for (const it of this.items.values()) {
+      const p = it.mesh.position;
+      it.plate.sp.visible = !it.inCombat && !it.dead;
+      it.plate.sp.position.set(p.x, p.y + it.plate.height, p.z);
+    }
+  }
+
+  // Видимые твари для мини-карты
+  dots() { return [...this.items.values()].filter(it => !it.dead && !it.inCombat).map(it => ({ x: it.mesh.position.x, z: it.mesh.position.z })); }
+
   update(dt, playerPos, canAggro, onTrigger) {
+    this.placePlates();
     for (const it of this.items.values()) {
       if (it.inCombat || it.dead) continue;
       it.stun = Math.max(0, it.stun - dt);

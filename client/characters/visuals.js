@@ -10,8 +10,34 @@ export const MONSTER_VISUALS = {
   6: { emoji: '🐕', art: 'enemy_dog', model: 'dog', speed: 3.4 },                                   // Пес
   7: { emoji: '🐺', art: 'enemy_dog_leader', model: 'dog', scale: 1.25, color: 0x2e2620, speed: 3.6 }, // Пес вожак
   8: { emoji: '🦂', art: 'enemy_arachno', model: 'arachno', speed: 2.8 },                           // Арахноящер
-  9: { emoji: '🦂', art: 'enemy_arachno_spiked', model: 'arachno', spikes: true, scale: 1.15, speed: 2.8 } // Шипастый арахноящер
+  9: { emoji: '🦂', art: 'enemy_arachno_spiked', model: 'arachno', spikes: true, scale: 1.15, speed: 2.8 }, // Шипастый арахноящер
+  // Пустоши региона новичка (0.9): временные низкополигональные модели из имеющихся, пока нет рисунков GPT
+  10: { emoji: '🦂', model: 'arachno', spikes: true, scale: 1.3, speed: 2.6 },                       // Арахноящер отшельник
+  11: { emoji: '🟢', model: 'crab', color: 0x5b7a2e, scale: 1.2, speed: 1.4 },                       // Гниль
+  12: { emoji: '🟢', model: 'crab', color: 0x46602a, scale: 1.45, speed: 1.3 },                      // Старая гниль
+  1000: { emoji: '🟢', model: 'crab', color: 0x3a5222, scale: 2.0, speed: 1.2 },                     // Разросшаяся гниль (босс)
+  76: { emoji: '🟢', model: 'crab', color: 0x2f4a1c, scale: 2.2, speed: 1.2 },                       // Гидра-гниль
+  13: { emoji: '🐛', model: 'rat', color: 0x6f7a3a, scale: 1.3, speed: 2.0 },                        // Смертоглист
+  14: { emoji: '🐛', model: 'rat', color: 0x5d6a2e, scale: 1.6, speed: 2.0 },                        // Большой смертоглист
+  15: { emoji: '🐛', model: 'rat', color: 0x4a5426, scale: 1.8, speed: 2.2 },                        // Смертоглист падальщик
+  16: { emoji: '🧟', model: 'human', colors: { jacket: 0x4b4b44, pants: 0x34322c, skin: 0x9a9a88, hair: 0x222222, pack: 0x3a3530 }, speed: 2.4 }, // Молчун
+  17: { emoji: '🧟', model: 'human', colors: { jacket: 0x2c3a5a, pants: 0x232a3a, skin: 0x9a9a88, hair: 0x111111, pack: 0x2a2a2a }, speed: 2.4 }, // Молчун полицейский
+  18: { emoji: '🧟', model: 'human', colors: { jacket: 0x4a5a2e, pants: 0x3a3a2a, skin: 0x9a9a88, hair: 0x221a10, pack: 0x4a3a28 }, speed: 2.6 }, // Молчун охотник
+  19: { emoji: '🧟', model: 'human', colors: { jacket: 0x3e4a30, pants: 0x2e3326, skin: 0x9a9a88, hair: 0x111111, pack: 0x30332a }, speed: 2.4 }, // Молчун солдат
+  20: { emoji: '🧟', model: 'human', colors: { jacket: 0x3a2222, pants: 0x2a1c1c, skin: 0x9a9a88, hair: 0x111111, pack: 0x2a1c1c }, speed: 2.8 }, // Молчун убийца
+  21: { emoji: '🐗', model: 'dog', color: 0x9a6a5a, scale: 1.5, speed: 2.8 },                        // Мутохряк
+  22: { emoji: '🐗', model: 'dog', color: 0x7a4a4a, scale: 1.6, speed: 2.8 },                        // Мутохряк-химера
+  23: { emoji: '🐗', model: 'dog', color: 0x6a4a6a, scale: 1.6, speed: 2.8 },                        // Мутохряк-псионик
+  1001: { emoji: '🦛', model: 'dog', color: 0x5a5a60, scale: 2.4, speed: 2.0 },                      // Бегемот (босс)
+  24: { emoji: '🧟', model: 'human', colors: { jacket: 0xd8d0b8, pants: 0xbab29a, skin: 0xd8d0b8, hair: 0xd8d0b8, pack: 0x8a7a5a }, speed: 2.6 }, // Бинтовик-охотник
+  25: { emoji: '🧟', model: 'human', colors: { jacket: 0xc8bca0, pants: 0xa89c80, skin: 0xc8bca0, hair: 0xc8bca0, pack: 0x6a5a3a }, speed: 2.8 }, // Бинтовик-убийца
+  26: { emoji: '🧟', model: 'human', colors: { jacket: 0xa89070, pants: 0x8a7a5a, skin: 0xa89070, hair: 0xa89070, pack: 0x5a4a2a }, speed: 2.8 }, // Бинтовик-дьявол
+  32: { emoji: '🐝', model: 'arachno', scale: 0.9, speed: 3.4 },                                     // Изменённый шершень
+  33: { emoji: '🐝', model: 'arachno', spikes: true, scale: 1.4, speed: 2.6 }                       // Матка шершней
 };
+// Портреты NPC построек по b_id (рисунки GPT добавляются сюда). Нет рисунка — значок по типу постройки.
+export const BUILDING_NPC_ART = {};
+export const buildingNpcArt = (bId) => BUILDING_NPC_ART[bId] || null;
 export const PLAYER_VISUAL = { emoji: '🧍', art: 'hero', colors: { jacket: 0x3d4a2e, pants: 0x3a3630, skin: 0xc99a78, hair: 0x2a1d14, pack: 0x5a4630 } };
 // Облик героя по Семье (faction_id 1…5). sprite — рисованный спрайт из assets/sprites/,
 // portrait — из assets/portraits/. null — Семьи ещё нет (новичок), low-poly модель.

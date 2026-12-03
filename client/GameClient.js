@@ -9,6 +9,8 @@ import { CombatController } from './combat/CombatController.js';
 import { Hud } from './ui/Hud.js';
 import { Modal, button, esc } from './ui/Modal.js';
 import { LabUI } from './ui/LabUI.js';
+import { QuestUI } from './ui/QuestUI.js';
+import { Minimap } from './ui/Minimap.js';
 import { BuildingUI } from './ui/BuildingUI.js';
 import { CharacterUI } from './ui/CharacterUI.js';
 import { FactionUI } from './ui/FactionUI.js';
@@ -51,7 +53,11 @@ export class GameClient {
     };
     this.combat = new CombatController({ api, render, monsters: this.monsters, player, ui });
     this.combat.onEnd = (result, info) => this.onCombatEnd(result, info);
-    this.buildings = new BuildingUI({ api, modal, toast });
+    this.buildings = new BuildingUI({ api, modal, toast, onCombat: (res) => this.combat.startTemp(res), onMove: (loc, text) => this.onTravel(loc, text) });
+    this.questUi = new QuestUI({ api, modal, toast });
+    $('bQuest').onclick = () => { if (!this.combat.active && !this.faction.active) this.questUi.open(); };
+    api.on('events', (evs) => this.onEvents(evs));
+    api.on('player', (p) => { $('hQuest').textContent = p.quest?.goal ? '📜 ' + p.quest.goal.replace(/<[^>]+>/g, '') : ''; this.questSummary = p.quest; });
     this.character = new CharacterUI({ api, modal, toast, look: () => this.currentLook() });
     this.lab = new LabUI({ api, modal, toast, onFight: (setup) => this.combat.startLab(setup) });
     $('bLab').onclick = () => { if (!this.combat.active && !this.faction.active) this.lab.open(); };
@@ -79,8 +85,10 @@ export class GameClient {
     this.intro = init.data.intro || null;
     if (this.openLab) setTimeout(() => this.lab.open(), 400);   // ?lab=1 — сразу экран тестирования боя
 
+    this.minimap = new Minimap({ canvas: $('minimap'), world, monsters: this.monsters, player, getQuest: () => this.questSummary, getFaction: () => api.player?.faction?.id ?? api.player?.factionId });
     let pollT = 0;
     render.onUpdate((dt, t) => {
+      this.minimap.update(dt);
       const exploring = !this.combat.active && !modal.isOpen;
       player.enabled = exploring;
       player.update(dt);
@@ -116,6 +124,27 @@ export class GameClient {
     const grounds = [...this.world.loaded.values()].map(c => c.group);
     const g = R.pick(x, y, grounds, true);
     if (g) { P.goTo(g.point); this.ambient.showMarker(g.point); }
+  }
+
+  // Переход по туннелю: сервер уже перенёс бойца к двери постройки назначения.
+  async onTravel(loc, text) {
+    this.player.teleport(loc.x, loc.z);
+    this.render.setFocus(this.player.position, true);
+    await this.world.update(loc.x, loc.z);
+    if (text) toast(text);
+  }
+
+  // События от сервера: шаги заданий, награды, руины — короткие подсказки.
+  onEvents(evs) {
+    const clean = (t) => String(t || '').replace(/<[^>]+>/g, '');
+    for (const e of evs) {
+      if (e.type === 'questTaken') toast(`📜 Задание: ${clean(e.title)}`);
+      else if (e.type === 'questStep' && e.waiting && e.title) toast(`🎯 ${clean(e.title)}`);
+      else if (e.type === 'questReward') toast(e.money ? `💰 +${e.money}` : e.item ? `🎁 ${e.item.name}${e.item.n > 1 ? ' ×' + e.item.n : ''}` : e.skill ? `📈 Навык +${e.skill.add}` : e.rating ? `⭐ Рейтинг +${e.rating}` : '🎁 Награда');
+      else if (e.type === 'questDone') toast(`✅ Выполнено: ${clean(e.title)}`);
+      else if (e.type === 'ruinRoom') toast(`🏚 Комната ${e.room} из ${e.rooms}`);
+      else if (e.type === 'ruinCleared') toast(`🏚 Руина зачищена${e.items?.length ? ': ' + e.items.map(i => i.name).join(', ') : ''}`);
+    }
   }
 
   onCombatEnd(result, { defeat, lab }) {

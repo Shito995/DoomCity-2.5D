@@ -11,7 +11,7 @@ export class CharacterUI {
     const s = res.data.sheet;
     let h = `<h2>🎒 Персонаж</h2><div class="npc"><div class="pt">${portraitHtml(heroLook(this.look?.())?.portrait || PLAYER_VISUAL.art, PLAYER_VISUAL.emoji)}</div><div class="say">Новичок из Лагеря беженцев. Выбрался со свалки живым — и это пока всё, что о вас можно сказать.</div></div>`;
     h += s.rows.map(([a, b]) => `<div class="stat"><span>${esc(a)}</span><b>${esc(b)}</b></div>`).join('');
-    if (s.quest) h += `<div class="quest">📜 ${esc(s.quest.title)}: ${s.quest.progress} / ${s.quest.need}</div>`;
+    if (s.quest) h += `<div class="quest">📜 ${esc(s.quest.title)}: ${esc(String(s.quest.goal || "").replace(/<[^>]+>/g, ""))}</div>`;
     const wearable = (this.api.player?.bag || []).filter(b => b.kind === 'weapon' || b.kind === 'armor');
     h += wearable.map(b => button('equip', `${itemIcon(b.id)} Надеть: ${esc(b.name)}`, { arg: b.id })).join('');
     h += button('reset', '🗑 Начать заново (сброс)') + button('close', 'Закрыть');
