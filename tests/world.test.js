@@ -26,10 +26,12 @@ describe('Чанки: одна клетка карты оригинала = од
     expect(center('53:3').z).toBeGreaterThan(center('53:2').z);
   });
 
-  it('мир: зона новичка (11 клеток) и кварталы Семей; вокруг — река или закрытые клетки города', () => {
+  it('мир: регион новичка (остров Северный + Пустоши за туннелем) и кварталы Семей; вокруг — река или закрытые клетки', () => {
     const walk = Object.values(CHUNKS).filter(c => !c.blocked);
     expect(walk.map(c => c.cell).sort()).toEqual(DB.zone.cells);
-    expect(walk.filter(c => c.cx >= 50 && c.cy <= -1 && c.cy >= -6)).toHaveLength(11);
+    const region = walk.filter(c => c.cx >= 50);
+    expect(region).toHaveLength(64);
+    for (const k of ['53:2', '56:6', '60:6', '54:10', '59:2', '61:9']) expect(region.map(c => c.cell)).toContain(k);  // лагерь, туннель, Стоянка, Застава, Нора шершней, Посёлок молчунов
     expect(CHUNKS['53_-2'].name).toBe('Лагерь беженцев');
     expect(START_CHUNK).toEqual({ cx: 53, cy: -2 });
     for (const c of Object.values(CHUNKS).filter(c => c.water)) expect(DB.map[c.cell].moveCost).toBe(0); // река, озеро, «мутная вода»
@@ -59,8 +61,10 @@ describe('Чанки: одна клетка карты оригинала = од
     const p = localToWorld(s.cx, s.cy, s.spawnPoint.x, s.spawnPoint.z);
     expect(col.isBlocked(p.x, p.z, 0.4)).toBe(false);
     expect(s.safe).toBe(true);
-    const pops = Object.values(CHUNKS).filter(c => c.spawns).map(c => [c.cell, c.spawns.popId]).sort();
-    expect(pops).toEqual([['52:5', 6], ['54:3', 1]]);
+    const pops = Object.values(CHUNKS).filter(c => c.spawns).map(c => [c.cell, c.spawns.popId]);
+    for (const [cell, pop] of pops) expect(DB.map[cell].popId).toBe(pop);
+    expect(pops.length).toBe(Object.values(DB.map).filter(m => m.walkable && m.popId).length);
+    expect(pops.map(p => p[0])).toEqual(expect.arrayContaining(['52:5', '54:3', '58:3', '53:7']));
   });
 
   it('декорации расставлены детерминированно', async () => {

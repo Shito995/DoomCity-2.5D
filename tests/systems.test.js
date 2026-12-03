@@ -117,23 +117,29 @@ describe('Постройки оригинала по типу', () => {
     expect(() => g.buildingAction({ id: 492, action: 'heal' })).toThrow('здоровы');
   });
 
-  it('Штаб (490): задание на настоящих мобов, предыстория и Семьи', () => {
+  it('Штаб (490): задания оригинала, хранилище (game.bank_place_cost), предыстория и Семьи', () => {
     const { engine: g } = makeEngine();
-    g.buildingAction({ id: 490, action: 'quest_take' });
-    g.quests.onKill(g.char, 5);                              // Мутокрыса
-    g.quests.onKill(g.char, 6);                              // Пес — не крыса
-    g.quests.onKill(g.char, 4); g.quests.onKill(g.char, 4);
-    const r = g.buildingAction({ id: 490, action: 'quest_done' });
-    expect(g.char.money).toBe(560);
-    expect(r.view.actions.some(a => a.id === 'quest_take')).toBe(true);
+    const v = g.enterBuilding({ id: 490 }).view;
+    expect(v.actions.filter(a => a.quest).map(a => a.arg)).toEqual(expect.arrayContaining([2020, 6024, 6025]));
+    let bank = g.buildingAction({ id: 490, action: 'bank' }).view;
+    expect(bank.actions.find(a => a.id === 'bank_buy').label).toContain('500');
+    g.char.bag[94] = 2;                                        // Самогон на молоке
+    g.buildingAction({ id: 490, action: 'bank_buy' });
+    expect(g.char.money).toBe(0);                              // 500 − 500
+    bank = g.buildingAction({ id: 490, action: 'bank_put', arg: 94 }).view;
+    expect(g.char.storage[94].n).toBe(2);
+    expect(g.char.bag[94] || 0).toBe(0);
+    g.buildingAction({ id: 490, action: 'bank_take', arg: 94 });
+    expect(g.char.bag[94]).toBe(2);
     expect(g.buildingAction({ id: 490, action: 'lore_history' }).view.text).toContain('Катаклизм');
     expect(g.buildingAction({ id: 490, action: 'lore_families' }).view.actions).toHaveLength(5);
   });
 
-  it('постройки без перенесённой механики честно об этом говорят', () => {
+  it('что требует респектов (золота оригинала) или других игроков — показано и выключено с причиной', () => {
     const { engine: g } = makeEngine();
     const v = g.enterBuilding({ id: 551 }).view;             // Тренировочный полигон
-    expect(v.info.join(' ')).toContain('ещё не перенесена');
+    expect(v.actions[0]).toMatchObject({ enabled: false });
+    expect(v.actions[0].reason).toContain('Online');
     expect(() => g.enterBuilding({ id: 496 })).toThrow('не найдено'); // status = 0 в оригинале
   });
 

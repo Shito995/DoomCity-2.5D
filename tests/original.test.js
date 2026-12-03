@@ -84,7 +84,7 @@ describe('Оригинальные ID и разделение данных', () 
   it('отчёт о данных: подтверждённые поля и тестовые', () => {
     const r = dataReport().find(x => x.kind === 'monster' && x.id === 4);
     expect(r.confirmed).toEqual(expect.arrayContaining(['name', 'hp', 'armor']));
-    expect(r.test).toEqual(['apFormula']);
+    expect(r.test).toEqual([]);   // ОД моба — по формуле оригинала (mob_load: 10 + ловкость)
   });
 });
 
