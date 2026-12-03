@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Редактор чанков — Город без надежд</title>
+  <style>
+    body{margin:0;background:#15100c;color:#e8dcc8;font-family:'Segoe UI',Roboto,Arial,sans-serif}
+    header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px;border-bottom:1px solid #6b4a2a}
+    header b{color:#f0c070}
+    select,button,label{font:inherit;color:#f3dcb0;background:#3a2614;border:1px solid #a9783f;border-radius:6px;padding:5px 8px}
+    main{display:flex;flex-wrap:wrap}
+    canvas{background:#0b0806;max-width:100%;height:auto;touch-action:pan-y}
+    #info{flex:1;min-width:260px;padding:8px;font-size:13px}
+    pre{white-space:pre-wrap;word-break:break-all;background:#0b0806;padding:8px;border-radius:6px;max-height:60vh;overflow:auto;font-size:11px}
+    .legend span{display:inline-block;margin-right:10px}
+    .sw{display:inline-block;width:12px;height:12px;vertical-align:middle;margin-right:4px;border:1px solid #000}
+  </style>
+</head>
+<body>
+  <header>
+    <b>🗺 Редактор чанков (заготовка)</b>
+    <select id="chunk"></select>
+    <label><input type="checkbox" id="grid" checked> сетка 4 м</label>
+    <label><input type="checkbox" id="spawns" checked> зоны тварей</label>
+    <button id="copy">📋 JSON чанка</button>
+    <a href="../index.html" style="color:#f0c070">← к игре</a>
+  </header>
+  <main>
+    <canvas id="cv" width="800" height="560"></canvas>
+    <div id="info"></div>
+  </main>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
