@@ -8,6 +8,7 @@ export const CLIENT_CONFIG = {
   playerSpeed: 5.4,
   playerRadius: 0.4,
   doorRadius: 1.8,
+  cameraDistance: 2.2, // отдаление камеры (подобрано в игре)
   zoomMin: 0.55,
   zoomMax: 1.6
 };

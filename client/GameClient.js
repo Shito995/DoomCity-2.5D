@@ -68,7 +68,7 @@ export class GameClient {
     $('actionBtn').onclick = () => { if (player.nearDoor) this.buildings.open(player.nearDoor.buildingId); };
     $('bChar').onclick = () => { if (!this.combat.active) this.character.open(); };
     $('bLoc').onclick = () => { if (!this.combat.active) this.showLocation(); };
-    this.setupCameraSlider();
+    render.setDistance(CLIENT_CONFIG.cameraDistance);
     this.intro = init.data.intro || null;
 
     let pollT = 0;
@@ -149,19 +149,4 @@ export class GameClient {
     this.applyLook();
   }
 
-  // Ползунок отдаления камеры (🔭). Значение запоминается на этом устройстве.
-  setupCameraSlider() {
-    const range = $('camRange'), val = $('camVal'), panel = $('camPanel');
-    let k = 1;
-    try { k = Number(localStorage.getItem('doomcity_cam')) || 1; } catch {}
-    const apply = (v) => {
-      k = Math.min(3, Math.max(0.6, v));
-      range.value = k; val.textContent = k.toFixed(2) + '×';
-      this.render.setDistance(k);
-      try { localStorage.setItem('doomcity_cam', String(k)); } catch {}
-    };
-    range.oninput = () => apply(Number(range.value));
-    $('bCam').onclick = () => { panel.style.display = panel.style.display === 'flex' ? 'none' : 'flex'; };
-    apply(k);
-  }
 }
