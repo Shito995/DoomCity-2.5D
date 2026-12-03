@@ -1,0 +1,76 @@
+import { GameEngine } from '../../core/GameEngine.js';
+import { BALANCE } from '../../data/balance.js';
+
+const SAVE_KEY = 'doomcity25d_save_v2';
+
+// LocalGameAdapter — тестовый режим без сервера.
+// Внутри работает GameEngine (боты-твари, временные формулы), а наружу отдаётся
+// ТОТ ЖЕ формат ответов, что будет у PHP-сервера.
+// Ответы копируются через JSON, чтобы клиент не мог случайно изменить состояние логики.
+export class LocalGameAdapter {
+  constructor({ storage = null, seed = Date.now(), now = () => Date.now(), latencyMs = 0 } = {}) {
+    this.name = 'local';
+    this.storage = storage;
+    this.latencyMs = latencyMs;
+    this.engine = new GameEngine({ seed, now });
+    if (storage) {
+      try { const raw = storage.getItem(SAVE_KEY); if (raw) this.engine.load(JSON.parse(raw)); } catch { /* повреждённое сохранение — начинаем заново */ }
+    }
+    const g = this.engine;
+    const combat = (type) => (p) => g.combatAction(type, p);
+    this.handlers = {
+      init: () => ({ version: BALANCE.version, adapter: 'local', seed: g.seed, location: g.char.location }),
+      getPlayer: () => ({}),
+      resetProgress: () => { g.reset(); return { location: g.char.location }; },
+      getChunk: (p) => g.getChunk(p),
+      getChunkMonsters: (p) => g.getChunkMonsters(p),
+      reportPosition: (p) => g.reportPosition(p),
+      enterBuilding: (p) => g.enterBuilding(p),
+      buildingAction: (p) => g.buildingAction(p),
+      getCharacterSheet: () => g.getCharacterSheet(),
+      startCombat: (p) => g.startCombat(p),
+      getCombat: () => g.getCombat(),
+      combatSelectTarget: combat('selectTarget'),
+      combatMove: combat('move'),
+      combatAttack: combat('attack'),
+      combatReload: combat('reload'),
+      combatUseMedkit: combat('medkit'),
+      combatWait: combat('wait'),
+      combatEndTurn: combat('endTurn'),
+      combatFlee: combat('flee'),
+      finishCombat: () => g.finishCombat()
+    };
+  }
+
+  async request(method, params = {}) {
+    if (this.latencyMs) await new Promise(r => setTimeout(r, this.latencyMs));
+    const g = this.engine;
+    const handler = this.handlers[method];
+    if (!handler) return { ok: false, error: { code: 'UNKNOWN_METHOD', message: 'Неизвестный метод: ' + method } };
+    try {
+      g.tick();
+      const out = handler(JSON.parse(JSON.stringify(params ?? {}))) || {};
+      const { events = [], ...data } = out;
+      this._persist();
+      return JSON.parse(JSON.stringify({ ok: true, data, events, player: g.getPlayer(), debug: { adapter: 'local', formulasVersion: g.F.version, formulas: g.F.takeTraces() } }));
+    } catch (e) {
+      const res = { ok: false, error: { code: e.code || 'INTERNAL', message: e.message }, player: g.getPlayer(), debug: { adapter: 'local', formulas: g.F.takeTraces() } };
+      if (!e.code) res.debug.stack = String(e.stack || e);
+      return JSON.parse(JSON.stringify(res));
+    }
+  }
+
+  _persist() {
+    if (!this.storage) return;
+    try { this.storage.setItem(SAVE_KEY, JSON.stringify(this.engine.save())); } catch { /* хранилище недоступно */ }
+  }
+}
+
+export function safeLocalStorage() {
+  try {
+    const s = globalThis.localStorage;
+    const k = '__dc_test__';
+    s.setItem(k, '1'); s.removeItem(k);
+    return s;
+  } catch { return null; }
+}
