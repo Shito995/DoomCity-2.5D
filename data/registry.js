@@ -5,10 +5,9 @@
 // У записей есть _origin: что подтверждено, что тестовое. Графики здесь нет (она в client/).
 import {
   DB, RULES, ORIGINAL_ITEMS, ORIGINAL_ATTACKS, ORIGINAL_MONSTERS, ORIGINAL_MOB_GROUPS, ORIGINAL_MOB_POPS,
-  ORIGINAL_MAP, ORIGINAL_BUILDINGS, ORIGINAL_SHOPS, ORIGINAL_QUESTS, ORIGINAL_QUEST_BUILDINGS, ORIGINAL_START_ITEMS,
+  ORIGINAL_MAP, ORIGINAL_BUILDINGS, ORIGINAL_SHOPS, ORIGINAL_QUESTS, ORIGINAL_QUEST_BUILDINGS, ORIGINAL_START_ITEMS, ORIGINAL_QUEST_TEXTS, ORIGINAL_QUEST_REGULAR,
   ORIGINAL_SKILLS, ORIGINAL_SLOTS, FACTIONS, ORIGINAL_TEXTS, ORIGINAL_BONUSES, ORIGINAL_CAPITALS
 } from './original/index.js';
-import { TEST_MONSTER_PARAMS, TEST_BUILDING_PARAMS } from './test/params.js';
 
 export { RULES, DB };
 export const FIST_ID = RULES.combat.fistItemId;
@@ -34,15 +33,13 @@ export const SHOPS = Object.fromEntries(Object.entries(ORIGINAL_SHOPS).map(([b, 
 // ---------- мобы ----------
 export const MONSTERS = {};
 const addMonster = (id, m) => {
-  const t = TEST_MONSTER_PARAMS.default;
   const weapon = CATALOG[m.weaponId] || null;
   MONSTERS[id] = {
     ...m, id: Number(id), lvl: m.level, desc: m.short || m.long || '',
     weapon, range: weapon?.range || 1,
     attack: weapon?.attackList[0] ? { ...weapon.attackList[0], n: weapon.attackList[0].title } : null,
     groups: Object.values(ORIGINAL_MOB_GROUPS).filter(g => g.members.some(x => x.mobId === Number(id))).map(g => g.groupId),
-    ...t,
-    _origin: { confirmed: ['name', 'level', 'hp', 'armor', 'weaponId', 'skills', 'stats', 'drops', 'short', 'long'], test: Object.keys(t), src: m.src }
+    _origin: { confirmed: ['name', 'level', 'hp', 'armor', 'weaponId', 'skills', 'stats', 'drops', 'short', 'long'], test: [], src: m.src }
   };
 };
 for (const [id, m] of Object.entries(ORIGINAL_MONSTERS)) addMonster(id, m);
@@ -51,9 +48,20 @@ export const MOB_POPS = ORIGINAL_MOB_POPS;
 
 // ---------- мир ----------
 export const MAP = ORIGINAL_MAP;
-export const BUILDINGS = Object.fromEntries(Object.entries(ORIGINAL_BUILDINGS).map(([id, b]) => [id, { ...b, id: Number(id), ...(TEST_BUILDING_PARAMS[id] || {}) }]));
+export const BUILDINGS = Object.fromEntries(Object.entries(ORIGINAL_BUILDINGS).map(([id, b]) => [id, { ...b, id: Number(id) }]));
 export const QUESTS_ORIGINAL = ORIGINAL_QUESTS;
 export const QUEST_BUILDINGS = ORIGINAL_QUEST_BUILDINGS;
+export const QUEST_TEXTS = ORIGINAL_QUEST_TEXTS;     // { info_id: [m1 — цель шага, m2 — реплика] }
+export const QUEST_REGULAR = ORIGINAL_QUEST_REGULAR; // game.quest_regular
+export const RUINS = DB.ruins || {};                  // game.building_ruin
+export const RUIN_DESC = DB.ruinDesc || {};
+export const RUIN_DROPS = DB.ruinDrops || {};
+export const PORTALS = DB.portals || [];              // game.building_portal_way
+export const FISHING = DB.fishing || {};              // game.building_fishing
+export const PERK_BUILDINGS = DB.perkBuildings || {}; // game.perk_building
+export const RANKS = DB.ranks || [];                  // game.rank
+export const UI_TEXTS = DB.uiTexts || {};
+export const BANK_PLACE_COST = DB.bankPlaceCost || []; // game.bank_place_cost — цена места в хранилище Штаба             // game.tmpl_text — тексты экранов построек
 export const START_ITEMS = ORIGINAL_START_ITEMS;
 export const SKILL_NAMES = ORIGINAL_SKILLS;
 export const SLOT_NAMES = ORIGINAL_SLOTS;

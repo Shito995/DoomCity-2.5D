@@ -59,7 +59,19 @@ export const RULES = {
     shopPriceMultiplier: 1.9, shopSkillNumerator: 110, shopSkillCap: 100,
     pawnPriceMultiplier: 0.5, lowLevelExclusive: 15
   },
-  hospital: { src: 'php_game HealthCalculator::hospitalHealCost' },
+  hospital: {
+    src: 'php_game HealthCalculator::hospitalHealCost; шаблон building/hospital (tmpl_text: «локальная амнезия умений» — 1000 фер)',
+    forgetPerksCost: 1000
+  },
+  quests: {
+    src: 'game.quest_list / quest_turn / quest_turn_type; обучение — quest 101 «Обучение-Детсад» (у последних регистраций в game.user_quest)',
+    tutorialQuestId: 101
+  },
+  buildings: {
+    src: 'game.tmpl_text: auct.not_enough_level «Аукцион доступен персонажам с 10 уровня», portal.low_level «Пока Вы не достигните 2-го уровня…»',
+    auctionMinLevel: 10,
+    portalMinLevel: 2
+  },
   factions: {
     src: 'com_map_action.pm::do_command_COM_END_KMB (638–670), php_game FactionChoiceService; бонус Семьи — game.bonus с bonus_id = faction_id (рейтинг 0)',
     newbieFactionId: 10,

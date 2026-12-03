@@ -16,8 +16,12 @@ export const CONTENT_TABLES = [
   'mob_stat', 'mob_group', 'mob_group_info', 'mob_pop', 'mob_pop_info', 'mob_drop_item',
   'map', 'building', 'building_type', 'building_shop_item', 'building_portal_way',
   'faction', 'respawn', 'start_item', 'reg_defined_params', 'level_delta',
-  'bonus', 'perk', 'perk_need', 'quest_list', 'quest_building', 'quest_regular', 'info_text0'
+  'bonus', 'perk', 'perk_need', 'quest_list', 'quest_building', 'quest_regular', 'quest_turn', 'quest_turn_type', 'info_text0',
+  'building_ruin', 'ruin_desc', 'ruin_drop_item', 'building_fishing', 'perk_building', 'tmpl_text', 'rank', 'bank_place_cost'
 ];
+
+// Экраны построек оригинала, тексты которых (game.tmpl_text → info_text0) нужны клиенту.
+const UI_TEMPLATES = ['hospital', 'training', 'ruin', 'portal', 'workshop', 'table', 'altar', 'fish', 'mercenary', 'auct', 'cityhall', 'quest_building', 'lombard', 'shop', 'casino'];
 
 const num = (v) => v === null || v === '' ? null : (Number.isFinite(+v) ? +v : v);
 const n0 = (v) => num(v) ?? 0;
@@ -102,16 +106,55 @@ export function buildContent(t) {
   out.quests = Object.fromEntries((t.quest_list || []).map(q => [q.quest_id, { questId: n0(q.quest_id), infoId: num(q.info_id), ...T(q.info_id), comment: q.comment, level: n0(q.level), levelMax: n0(q.level_max), factionId: n0(q.faction_id), status: n0(q.status), auto: n0(q.auto) }]));
   out.questBuildings = {};
   for (const q of t.quest_building || []) if (q.is_active !== '0') (out.questBuildings[q.b_id] ||= []).push(n0(q.quest_id));
+  for (const q of Object.values(out.quests)) { const src = (t.quest_list || []).find(x => x.quest_id === String(q.questId)); q.prevQuestId = n0(src?.d_quest_id); q.sexId = n0(src?.sex_id); q.ratingResp = n0(src?.rating_resp); q.long = texts[q.infoId]?.m3 || null; }
+  // Шаги заданий (game.quest_turn): тип шага (game.quest_turn_type), параметры tt1..tt4, тексты шага (info_text0: m1 — что сделать, m2 — диалог).
+  for (const st of t.quest_turn || []) {
+    const q = out.quests[st.quest_id];
+    if (!q) continue;
+    const x = texts[st.info_id];
+    (q.steps ||= {})[st.turn] = { turn: n0(st.turn), type: n0(st.turn_type), tt: [n0(st.tt1), n0(st.tt2), n0(st.tt3), n0(st.tt4)], comment: st.comment, infoId: num(st.info_id), title: x?.m1 || null, text: x?.m2 || null };
+  }
+  out.questTurnTypes = Object.fromEntries((t.quest_turn_type || []).map(r => [r.turn_type, r.info]));
+  out.questRegular = (t.quest_regular || []).map(r => ({ questId: n0(r.quest_id), levelMin: n0(r.level_min), levelMax: n0(r.level_max), factionId: n0(r.faction_id), autoTake: n0(r.auto_take) }));
+  // Руины (game.building_ruin): популяция, этажи, босс; описания переходов (ruin_desc) и добыча (ruin_drop_item).
+  out.ruins = Object.fromEntries((t.building_ruin || []).map(r => [r.b_id, { bId: n0(r.b_id), popId: n0(r.pop_id), maxMobCount: n0(r.max_mob_count), roomDescId: n0(r.room_desc_id),
+    turnsDescId: n0(r.turns_desc_id), maxTurns: n0(r.max_turns_count), minTurns: n0(r.min_turns_count), leveled: n0(r.leveled_flag), bossId: n0(r.boss_id), maxRuinLevel: n0(r.max_ruin_lvl),
+    exitDescId: n0(r.exit_desc_id), bossLevel: n0(r.boss_lvl) }]));
+  out.ruinDesc = {};
+  for (const d of t.ruin_desc || []) (out.ruinDesc[d.desc_id] ||= [])[n0(d.num)] = d.comment;
+  out.ruinDrops = {};
+  for (const d of t.ruin_drop_item || []) (out.ruinDrops[d.b_id] ||= []).push({ itemId: n0(d.item_id), p: n0(d.p), min: n0(d.min_c), max: n0(d.max_c) });
+  out.fishing = Object.fromEntries((t.building_fishing || []).map(f => [f.b_id, { bId: n0(f.b_id), level: n0(f.level), mobId: n0(f.mob_id), activity: n0(f.activity), size: n0(f.size), relief: n0(f.relief), position: n0(f.position), feed: n0(f.feed) }]));
+  out.perkBuildings = {};
+  for (const r of t.perk_building || []) (out.perkBuildings[r.b_id] ||= []).push(n0(r.perk_id));
+  out.ranks = (t.rank || []).map(r => ({ factionId: n0(r.faction_id), rankId: n0(r.rank_id), rating: n0(r.rating), name: texts[r.info_id]?.m1 || null }));
+  out.bankPlaceCost = (t.bank_place_cost || []).map(r => ({ place: n0(r.bpa), coin: n0(r.coin), gold: n0(r.coin_gold) })).sort((a, b) => a.place - b.place);
+  out.uiTexts = {};
+  for (const r of t.tmpl_text || []) {
+    const f = r.filename.split('/'); const tmpl = f[f.length - 2] === 'building' || f.length < 3 ? f.at(-1).replace('.tmpl', '') : f.at(-2);
+    if (!UI_TEMPLATES.includes(tmpl) || !texts[r.info_id]) continue;
+    (out.uiTexts[tmpl] ||= {})[r.var_name] = texts[r.info_id].m1 || texts[r.info_id].m2;
+  }
   return out;
 }
 
 // Зона, из которой собирается игровой пакет: связная область проходимых клеток от старта новичка
 // (обход в ширину по move_cost > 0, 4 направления) + непроходимые соседи (река) для вида.
-export function zoneCells(content, start = '53:2', inZone = null) {
+// Переходы (game.building_portal_way: туннели, «метро») тоже связывают клетки — так к лагерю
+// подключаются Пустоши за рекой. bounds ограничивает обход регионом (чтобы туннель не увёл в город).
+export function zoneCells(content, start = '53:2', inZone = null, bounds = null) {
   const walk = (k) => (content.map[k]?.moveCost || 0) > 0 && (!inZone || inZone(content.map[k]));
+  const inB = (k) => { if (!bounds) return false; const [x, y] = k.split(':').map(Number); return x >= bounds.x0 && x <= bounds.x1 && y >= bounds.y0 && y <= bounds.y1; };
+  const cellOf = (bId) => { const b = content.buildings[bId]; return b ? `${b.x}:${b.y}` : null; };
   const seen = new Set([start]), q = [start], edge = new Set();
   while (q.length) {
-    const [x, y] = q.shift().split(':').map(Number);
+    const cur = q.shift();
+    const [x, y] = cur.split(':').map(Number);
+    if (bounds) for (const p of content.portals || []) {
+      if (!p.active || cellOf(p.from) !== cur) continue;
+      const k = cellOf(p.to);
+      if (k && !seen.has(k) && inB(k) && walk(k)) { seen.add(k); q.push(k); }
+    }
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const k = `${x + dx}:${y + dy}`;
       if (seen.has(k)) continue;
@@ -128,10 +171,13 @@ export function factionCapitals(content) {
   return Object.fromEntries(content.respawn.filter(r => r.cityId === 0 && r.factionId >= 1 && r.factionId <= 5).map(r => [r.factionId, `${r.x}:${r.y}`]));
 }
 
+// Регион новичка оригинала: остров Северный (лагерь) + Пустоши за туннелем (задания «Остров_(1-15)», quest 6000–6027).
+export const NEWBIE_REGION = { x0: 50, x1: 62, y0: 0, y1: 12 };
+
 export function buildGameSubset(content, starts = ['53:2']) {
   const cells = new Set(), edge = new Set();
   const add = (z) => { z.walkable.forEach(c => cells.add(c)); z.edge.forEach(c => edge.add(c)); };
-  for (const st of starts) add(zoneCells(content, st));
+  for (const st of starts) add(zoneCells(content, st, null, NEWBIE_REGION));
   const capitals = factionCapitals(content);
   for (const [f, cell] of Object.entries(capitals)) add(zoneCells(content, cell, (m) => m.factionOwner === Number(f)));
   const map = {};
@@ -139,22 +185,47 @@ export function buildGameSubset(content, starts = ['53:2']) {
   for (const k of edge) if (!cells.has(k)) { const { long, ...m } = content.map[k]; map[k] = { ...m, walkable: false, closed: m.moveCost > 0 }; }
   const buildings = Object.fromEntries(Object.values(content.buildings).filter(b => cells.has(`${b.x}:${b.y}`)).map(b => [b.bId, b]));
   const shopItems = Object.fromEntries(Object.keys(buildings).filter(id => content.shopItems[id]).map(id => [id, content.shopItems[id]]));
-  const pops = new Set(Object.values(map).filter(m => m.walkable && m.popId).map(m => String(m.popId)));
+  const ruins = Object.fromEntries(Object.keys(buildings).filter(b => content.ruins?.[b] && buildings[b].type === 8).map(b => [b, content.ruins[b]]));
+  const pops = new Set([...Object.values(map).filter(m => m.walkable && m.popId).map(m => String(m.popId)), ...Object.values(ruins).map(r => String(r.popId))]);
   const mobPops = Object.fromEntries([...pops].filter(p => content.mobPops[p]).map(p => [p, content.mobPops[p]]));
   const groups = new Set(Object.values(mobPops).flatMap(p => p.groups.map(g => String(g.groupId))));
   const mobGroups = Object.fromEntries([...groups].filter(g => content.mobGroups[g]).map(g => [g, content.mobGroups[g]]));
-  const mobIds = new Set(Object.values(mobGroups).flatMap(g => g.members.map(m => String(m.mobId))));
+  // Задания: всё, что выдают постройки зоны, обучение (101) и регулярные задания новичка — плюс цепочки (шаг 1009, d_quest_id).
+  const questIds = new Set([...Object.keys(buildings).flatMap(b => content.questBuildings[b] || []), 101, ...(content.questRegular || []).map(r => r.questId)].map(String));
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const q of Object.values(content.quests)) {
+      const add1 = (id) => { if (id && content.quests[id] && !questIds.has(String(id))) { questIds.add(String(id)); grew = true; } };
+      if (questIds.has(String(q.questId))) for (const st of Object.values(q.steps || {})) if (st.type === 1009) st.tt.forEach(add1);
+      if (q.prevQuestId && questIds.has(String(q.prevQuestId))) add1(q.questId);
+    }
+  }
+  // Тексты шагов повторяются (один info_id на несколько шагов) — храним их один раз в questTexts.
+  const questTexts = {};
+  const quests = Object.fromEntries([...questIds].filter(q => content.quests[q]).map(q => {
+    const src = content.quests[q];
+    const steps = Object.fromEntries(Object.entries(src.steps || {}).map(([k, st]) => {
+      const { title, text, comment, ...rest } = st;
+      if (st.infoId && (title || text)) questTexts[st.infoId] = [title, text];
+      return [k, rest];
+    }));
+    return [q, { ...src, steps }];
+  }));
+  const questSteps = Object.values(quests).flatMap(q => Object.values(q.steps || {}));
+  const mobIds = new Set([...Object.values(mobGroups).flatMap(g => g.members.map(m => String(m.mobId))),
+    ...Object.values(ruins).map(r => r.bossId).filter(Boolean).map(String),
+    ...questSteps.filter(s => [15, 26, 27].includes(s.type)).map(s => String(s.tt[0]))].filter(id => content.mobs[id]));
   const mobs = Object.fromEntries([...mobIds].map(id => [id, content.mobs[id]]));
   const mobDrops = Object.fromEntries([...mobIds].filter(id => content.mobDrops[id]).map(id => [id, content.mobDrops[id]]));
-  const itemIds = new Set([24, ...content.startItems.map(s => s.itemId), ...Object.values(shopItems).flat().map(s => s.itemId),
+  const questItems = questSteps.filter(s => [2, 3, 5, 6, 7, 105, 1002].includes(s.type)).map(s => s.tt[0]);
+  const ruinDrops = Object.fromEntries(Object.keys(ruins).filter(b => content.ruinDrops?.[b]).map(b => [b, content.ruinDrops[b]]));
+  const itemIds = new Set([24, ...questItems, ...Object.values(ruinDrops).flat().map(d => d.itemId), ...content.startItems.map(s => s.itemId), ...Object.values(shopItems).flat().map(s => s.itemId),
     ...Object.values(mobs).map(m => m.weaponId), ...Object.values(mobDrops).flat().map(d => d.itemId)].map(String));
   // патроны к оружию из набора
   for (const id of [...itemIds]) { const it = content.items[id]; if (it?.needAmmoType) for (const a of Object.values(content.items)) if (a.ammoType === it.needAmmoType) itemIds.add(String(a.itemId)); }
-  const items = Object.fromEntries([...itemIds].filter(id => content.items[id]).map(id => [id, content.items[id]]));
+  const items = Object.fromEntries([...itemIds].filter(id => content.items[id]).map(id => { const { long, ...it } = content.items[id]; return [id, it]; }));
   const atk = new Set(Object.values(items).flatMap(i => i.attacks).map(String));
   const attackTypes = Object.fromEntries([...atk].filter(a => content.attackTypes[a]).map(a => [a, content.attackTypes[a]]));
-  const questIds = new Set(Object.keys(buildings).flatMap(b => content.questBuildings[b] || []).map(String));
-  const quests = Object.fromEntries([...questIds].filter(q => content.quests[q]).map(q => [q, content.quests[q]]));
   const questBuildings = Object.fromEntries(Object.keys(buildings).filter(b => content.questBuildings[b]).map(b => [b, content.questBuildings[b]]));
   const { source, importedAt, slots, skills, stats, itemTypes, ammoTypes, buildingTypes, factions, respawn, startItems, regParams, levelDelta } = content;
   const needBonus = new Set([...Object.values(items).flatMap(i => [i.bonusDef, i.bonusRating, i.bonusAd]), ...Object.values(content.perks || {}).map(p => p.bonusId)].filter(Boolean).map(String));
@@ -162,7 +233,11 @@ export function buildGameSubset(content, starts = ['53:2']) {
   const perks = content.perks || {};
   return { source, importedAt, zone: { starts, capitals, cells: [...cells].sort(), edge: [...edge].sort() }, bonuses, perks,
     slots, skills, stats, itemTypes, ammoTypes, buildingTypes, factions, respawn, startItems, regParams, levelDelta,
-    map, buildings, shopItems, mobPops, mobGroups, mobs, mobDrops, items, attackTypes, quests, questBuildings };
+    map, buildings, shopItems, mobPops, mobGroups, mobs, mobDrops, items, attackTypes, quests, questBuildings,
+    questTexts, questTurnTypes: content.questTurnTypes, questRegular: content.questRegular, ruins, ruinDrops,
+    ruinDesc: content.ruinDesc, fishing: Object.fromEntries(Object.keys(buildings).filter(b => content.fishing?.[b]).map(b => [b, content.fishing[b]])),
+    portals: (content.portals || []).filter(p => buildings[p.from] && buildings[p.to]), perkBuildings: Object.fromEntries(Object.keys(buildings).filter(b => content.perkBuildings?.[b]).map(b => [b, content.perkBuildings[b]])),
+    ranks: content.ranks, uiTexts: content.uiTexts, bankPlaceCost: content.bankPlaceCost };
 }
 
 // Пакет для режима тестирования боя: ВСЕ мобы (248), все предметы (без длинных описаний), все атаки,

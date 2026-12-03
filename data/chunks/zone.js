@@ -27,7 +27,7 @@ const SLOTS = [[-21, -14], [0, -16], [21, -14], [-24, 11], [24, 11], [0, 16]];
 
 function cellDef(key, cell) {
   const { cx, cy } = cellToChunk(key);
-  const base = { cx, cy, cell: key, locationId: cell.infoId, name: (cell.name || '').trim(), description: cell.long || cell.short || '' };
+  const base = { cx, cy, cell: key, locationId: cell.infoId, name: (cell.name || '').trim(), description: cell.long || cell.short || '', factionOwner: cell.factionOwner || 0 };
   if (cell.closed) {
     // Клетка города, которая ещё не перенесена: видна, но закрыта завалом.
     return scatter({ ...base, closed: true, blocked: true, safe: true, biome: 'closed',
