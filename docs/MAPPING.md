@@ -21,7 +21,11 @@
 | `game.building_shop_item` (cost, cost_type) | ассортимент и цены магазинов | ✅ |
 | `game.faction` (1–5, 10 «Новичок») + цвета `.fraction_N` | `FACTIONS` | ✅ |
 | `game.respawn`, `start_item` (partner 0), `reg_defined_params` | старт и возрождение | ✅ старт [53:2] — подтверждён владельцем |
-| `game.quest_list`, `quest_building` | список заданий Штаба (показ) | 🟡 шаги `quest_turn` — ⬜, задания в игре — ⚠ тест |
+| `game.quest_list`, `quest_turn`, `quest_turn_type`, `quest_building`, `quest_regular` | `QuestSystem` (движок шагов), задания в постройках | ✅ (шаги PvP/групп/банд — Online) |
+| `game.building_ruin`, `ruin_desc`, `ruin_drop_item` | руины: бой с популяцией, комнаты, босс, добыча | ✅ (порядок комнат — восстановлен) |
+| `game.building_portal_way` | туннели (`go`) | ✅ |
+| `game.bank_place_cost` | хранилище Штаба | ✅ (вместимость места — одна стопка ⚠) |
+| `game.tmpl_text` | тексты экранов построек | ✅ |
 | `game.perk`, `perk_need` | `PERKS` (все 89), условия в `perkConditions` | ✅ |
 | `game.level_delta`, `skill`, `slot`, `stat` | справочники | ✅ |
 
@@ -68,13 +72,13 @@
 | ba=200 перк | `combatPerk` | ✅ |
 | — (нет в оригинале) режим тестирования боя | `labInfo`, `labStartCombat`, `labSimulate`, `LabUI` | ✅ только для разработки |
 | Меткость, уворот, шанс, дистанция | `combatMath.js` | ✅ по `CombatFormulaCalculator.php` |
-| `building/hospital` | — | ⬜ (пункт 4) |
-| `building/auct` (аукцион) | — | ⬜ |
-| `building/workshop` (ремонт) | — | ⬜ |
-| `building/training` | — | ⬜ |
+| `building/hospital` | лечение, амнезия умений; прочее — Online | ✅ |
+| `building/auct` (аукцион) | свои лоты с 10 ур.; покупка — Online | 🟡 |
+| `building/workshop` (ремонт) | ремонт (⚠ цена тестовая) | 🟡 |
+| `building/training` | Online (респекты) | 🟡 |
 | Магазины, ломбарды | `BuildingSystem` (shop 1000437) | 🟡 ассортимент тестовый |
-| Паб «Hunter's Pub» 1000452 | `BuildingSystem` (bar): выпивка, ночлег, слухи, предыстория, Семьи, задания | 🟡 услуги тестовые |
-| `quest/*` (задания, вендетта, наёмники) | `QuestSystem` | 🟡 задания тестовые |
+
+| `quest/*` (задания) | `QuestSystem`, `QuestUI` | ✅; вендетта и наёмники — Online |
 | `auth/join_faction.tmpl` (выбор Семьи) | `FactionUI` (`getFactionStatus`, `chooseFaction`) | ✅ |
 | `perk/*` | — | ⬜ (пункт 5) |
 | `main/stat_and_skill.tmpl` характеристики | `CharacterSystem` (ловкость, сообр., навык, маскировка) | 🟡 часть, тестовые числа |

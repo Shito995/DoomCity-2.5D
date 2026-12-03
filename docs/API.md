@@ -38,6 +38,13 @@
 | combatEndTurn() | combat.endTurn | — | `{combat}` + events: выполнение всего плана и ходов тварей |
 | combatFlee() | combat.flee | — | `{combat}` + events |
 | finishCombat() | combat.finish | — | `{result, location, lab?}` |
+| getQuests() | quest.list | — | `{quests: [{questId, title, goal, text, turn, stepType, blocked, give, canCancel}], done}` |
+| questCancel(id) | quest.cancel | `{questId}` | `{quests}` + events |
+| questGive(id) | quest.give | `{questId}` | `{quests}` + events — шаг «отдать» (тип 3) |
+| questChoose(id, turn) | quest.choose | `{questId, turn}` | `{quests}` + events — шаг выбора (155) |
+
+`enterBuilding` и `buildingAction` возвращают события заданий (`questTaken`, `questStep`, `questReward`, `questDone`).
+`buildingAction` может вернуть `combat` (бой в руине) или `location` (переход по туннелю). Подробно — [QUESTS.md](QUESTS.md).
 | labInfo() | lab.info | — | `{lab: {mobs, weapons, armor, ammo, drinks, perks, factions, attacks}}` — режим теста боя |
 | labStartCombat(setup) | lab.start | `{mobs:[{mobId,count}], weapon, left, wear, bag, skills, factionId, perks, hp, distance, seed}` | `{combat}` |
 | labSimulate(setup, n) | lab.simulate | `{setup, n}` | `{sim}` — N боёв, итоги и сверка с формулами |
