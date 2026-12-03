@@ -22,14 +22,23 @@
 | startCombat(p) | combat.start | `{monsterId, playerPos:{x,z}, monsters:[{id,x,z}]}` | `{combat: Combat}` |
 | getCombat() | combat.get | — | `{combat \| null}` |
 | combatSelectTarget(id) | combat.target | `{targetId}` | `{combat}` |
-| combatMove(i, j) | combat.move | `{i, j}` | `{combat}` + events |
+| combatMove(i, j) | combat.move | `{i, j}` | `{combat}` — шаги добавляются в план |
+| combatApproach(id) | combat.approach | `{targetId}` | `{combat}` — [+] шаг к цели в план |
+| combatRetreat(id) | combat.retreat | `{targetId}` | `{combat}` — [−] шаг от цели в план |
+| combatCancelLast() | combat.cancel | — | `{combat}` — убрать последнее из плана |
+| combatRandomTarget() | combat.random | — | `{combat}` |
 | combatAttack(index, targetId) | combat.attack | `{attackIndex, targetId}` | `{combat}` + events |
 | combatReload() | combat.reload | — | `{combat}` + events |
 | combatUseMedkit() | combat.medkit | — | `{combat}` + events |
 | combatWait() | combat.wait | — | `{combat}` + events |
-| combatEndTurn() | combat.endTurn | — | `{combat}` + events (ход тварей) |
+| combatEndTurn() | combat.endTurn | — | `{combat}` + events: выполнение всего плана и ходов тварей |
 | combatFlee() | combat.flee | — | `{combat}` + events |
 | finishCombat() | combat.finish | — | `{result, location}` |
+
+## Как идёт раунд
+Методы `combatMove/Approach/Retreat/Attack/Reload/UseMedkit/Wait` **только планируют** действие и тратят ОД из
+запаса раунда. Ничего не выполняется, пока не вызван `combatEndTurn` или не кончилось время.
+В ответе на `combatEndTurn` приходят события выполнения: `move`, `attack`, `fail`, `death`, …, затем `roundSummary` и `roundStart`.
 
 ## Player (снимок игрока)
 ```json
@@ -57,14 +66,16 @@
 ```json
 { "id":"combat1", "round":2, "phase":"player|enemy|over", "result":null|"win"|"lose"|"fled",
   "secondsLeft":87, "grid":{"n":7,"cell":1.4,"ox":-10.2,"oz":-35.1,"blocked":[false,...]},
-  "ap":80, "maxAp":100, "moveCost":10,
+  "ap":60, "apUsed":40, "maxAp":100, "moveCost":10,
+  "plan":[{"type":"step","label":"Подойти к «Крыса-мутант»","ap":10,"i":3,"j":3},{"type":"attack","label":"Удар → Крыса-мутант","ap":20}],
+  "planPos":{"i":3,"j":3},
   "units":[{"id":"player","kind":"player","name":"Вы","i":3,"j":4,"hp":42,"maxHp":50,"dead":false},
-           {"id":"m5","kind":"monster","type":"rat","name":"Крыса-мутант","i":3,"j":2,"hp":22,"maxHp":22,"distance":2}],
+           {"id":"m5","kind":"monster","type":"rat","name":"Крыса-мутант","lvl":1,"group":2,"i":3,"j":2,"hp":22,"maxHp":22,"distance":1,"canApproach":true,"canRetreat":true}],
   "targetId":"m5",
   "reachable":[{"i":2,"j":4,"cost":10}],
   "actions":[{"id":"attack","index":0,"label":"Удар","ap":20,"enabled":false,"reason":"Далеко"},
              {"id":"medkit","label":"💊 Аптечка ×1","ap":20,"enabled":false,"reason":"Здоровье полное"}],
-  "turn":{"wait":{"ap":10,"enabled":true},"endTurn":{"enabled":true},"flee":{"enabled":false,"reason":"Встаньте на край поля"}},
+  "turn":{"wait":{"ap":10,"enabled":true},"cancel":{"enabled":true},"endTurn":{"enabled":true},"flee":{"enabled":false,"reason":"Только пока не потрачены ОД"}},
   "weapon":{"id":"fist","name":"Кулаки","icon":"👊","range":1,"clip":0,"clipMax":0,"ammo":0},
   "stats":{"dealt":0,"taken":0}, "loot":null }
 ```
@@ -76,19 +87,21 @@
 | combatStart | monsters:[{id,name}] |
 | roundStart | round, ap |
 | move | unitId, path:[{i,j}], ap |
-| attack | attackerId, targetId, attack, ranged, ap, hit, crit, damage, targetHp |
+| attack | attackerId, targetId, attack, ranged, ap, chance, hit, crit, damage, targetHp |
+| fail | unitId, action, reason («Слишком далеко», «Нет патронов», «Путь занят», «Цель уже повержена») |
+| planned / cancelled | action |
 | death | unitId, reward:{xp,money,items:[{id,amount}]} |
 | levelUp | lvl, gains:{maxHp,str} |
 | heal | unitId, amount, ap? |
 | reload | amount, ap |
 | wait | ap |
 | turnEnd | round |
-| roundSummary | round, dealt, taken |
+| roundSummary | round, dealt, taken, healed |
 | victory | loot |
 | defeat | moneyLost, hp, respawn:{cx,cy,x,z} |
 | fled | — |
 | purchase | itemId, price |
 
 ## Коды ошибок
-`NOT_ENOUGH_AP, OUT_OF_RANGE, NO_AMMO, NO_PATH, NO_TARGET, NOT_YOUR_TURN, TIME_UP, COMBAT_OVER, NOT_ON_EDGE, NO_COMBAT, IN_COMBAT, SAFE_ZONE, NO_MONSTER, NOT_ENOUGH_MONEY, ALREADY_OWNED, FULL_HP, NO_MEDKIT, BAD_ACTION, UNKNOWN_METHOD, NETWORK, TIMEOUT, HTTP_<код>, BAD_JSON, BAD_RESPONSE`.
+`NOT_ENOUGH_AP, OUT_OF_RANGE, TURN_DONE, NOTHING_TO_CANCEL, AP_ALREADY_USED, CANT_APPROACH, CANT_RETREAT, NO_AMMO, NO_PATH, NO_TARGET, NOT_YOUR_TURN, TIME_UP, COMBAT_OVER, NOT_ON_EDGE, NO_COMBAT, IN_COMBAT, SAFE_ZONE, NO_MONSTER, NOT_ENOUGH_MONEY, ALREADY_OWNED, FULL_HP, NO_MEDKIT, BAD_ACTION, UNKNOWN_METHOD, NETWORK, TIMEOUT, HTTP_<код>, BAD_JSON, BAD_RESPONSE`.
 Если сервер получает `TIME_UP`, клиент сам вызывает `combatEndTurn`.
