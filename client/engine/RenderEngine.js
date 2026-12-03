@@ -105,6 +105,8 @@ export class RenderEngine {
 
   resize() {
     this.renderer.setSize(this.vpW, this.vpH);
+    // Панель боя начинается ровно там, где кончается сцена (на телефоне 100vh ≠ innerHeight из-за адресной строки)
+    document.documentElement.style.setProperty('--scene-h', this.vpH + 'px');
     this.applyView();
   }
 

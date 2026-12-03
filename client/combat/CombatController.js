@@ -152,7 +152,8 @@ export class CombatController {
     const near = s.units.find(u => !u.dead && u.kind === 'monster' && Math.hypot(u.x - p.x, u.y - p.y) < 0.6);
     if (near) return this.run(this.api.combatSelectTarget(near.id));
     // шаг (ba=52) в сторону нажатой точки от позиции «после плана»
-    const angle = Math.atan2(p.y - s.planPos.y, p.x - s.planPos.x) * 180 / Math.PI;
+    const snap = this.view.stepAngleNear(p);
+    const angle = snap ?? Math.atan2(p.y - s.planPos.y, p.x - s.planPos.x) * 180 / Math.PI;
     if (Math.hypot(p.y - s.planPos.y, p.x - s.planPos.x) < 0.2) return;
     return this.run(this.api.combatMove(+angle.toFixed(1)));
   }

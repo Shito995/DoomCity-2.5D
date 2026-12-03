@@ -16,6 +16,16 @@ export class CombatView {
     this.reach = new THREE.Mesh(new THREE.RingGeometry(0.97, 1, 48), ringMat(0xffd27a, 0.45));
     this.me = new THREE.Mesh(new THREE.CircleGeometry(0.5, 24), ringMat(0x3399ff, 0.45));
     for (const m of [this.ring, this.ghost, this.reach, this.me]) { m.rotation.x = -Math.PI / 2; m.visible = false; render.scene.add(m); }
+    // Куда можно шагнуть: 8 точек на расстоянии одного шага (ba=52, шаг = 1 по полю) от позиции «после плана».
+    // Только подсказка интерфейса: сам шаг и его цена считаются в GameAPI.
+    this.steps = [];
+    for (let i = 0; i < 8; i++) {
+      const g = new THREE.Group();
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(0.4, 20), ringMat(0x9fe870, 0.35));
+      const rim = new THREE.Mesh(new THREE.RingGeometry(0.36, 0.44, 20), ringMat(0xc8ff9a, 0.9));
+      for (const m of [disc, rim]) { m.rotation.x = -Math.PI / 2; g.add(m); }
+      g.userData = { angle: i * 45, disc, rim }; g.visible = false; render.scene.add(g); this.steps.push(g);
+    }
   }
 
   get S() { return this.snapshot.field.anchor.scale; }
@@ -28,7 +38,7 @@ export class CombatView {
     if (this.field) this.render.scene.remove(this.field);
     const cv = document.createElement('canvas'); cv.width = 1000; cv.height = 700; const c = cv.getContext('2d');
     c.fillStyle = 'rgba(30,24,18,.25)'; c.fillRect(0, 0, 1000, 700);
-    c.strokeStyle = 'rgba(240,200,120,.28)'; c.lineWidth = 2;
+    c.strokeStyle = 'rgba(240,200,120,.55)'; c.lineWidth = 3;
     for (let i = 1; i < f.w; i++) { c.beginPath(); c.moveTo(i * 100, 0); c.lineTo(i * 100, 700); c.stroke(); }
     for (let j = 1; j < f.h; j++) { c.beginPath(); c.moveTo(0, j * 100); c.lineTo(1000, j * 100); c.stroke(); }
     c.strokeStyle = 'rgba(240,200,120,.85)'; c.lineWidth = 6; c.strokeRect(3, 3, 994, 694);
@@ -43,18 +53,24 @@ export class CombatView {
   // и пропорциям области сцены (камера смотрит наискосок, поэтому рамка считается в осях экрана).
   frame() {
     const pts = [];
-    for (const u of this.snapshot.units) { if (u.dead && u.kind !== 'player') continue; const m = this.units.get(u.id); if (m) pts.push(m.position); }
-    if (!pts.length) return { center: this.center, zoom: 1 };
-    // оси экрана для камеры со смещением (12, 17, 12): вправо — (1,0,−1)/√2, вглубь — (−1,0,−1)/√2
-    const sx = (p) => (p.x - p.z) / Math.SQRT2, sz = (p) => -(p.x + p.z) / Math.SQRT2;
-    const xs = pts.map(sx), zs = pts.map(sz);
-    const cx = (Math.max(...xs) + Math.min(...xs)) / 2, cz = (Math.max(...zs) + Math.min(...zs)) / 2;
-    const w = Math.max(...xs) - Math.min(...xs) + 4.5, d = Math.max(...zs) - Math.min(...zs) + 4.5;   // запас на модели и таблички
-    const center = { x: (cx - cz) / Math.SQRT2, z: (-cx - cz) / Math.SQRT2 };
-    const vf = Math.tan(20 * Math.PI / 180), asp = this.render.camera.aspect;
-    const dist = Math.max(w / 2 / (vf * asp), d * 0.62 / vf / 2) / 0.9;   // глубина сжата наклоном камеры (~0.62)
-    const zoom = Math.min(2.4, Math.max(0.45, dist / 23.9)) / (this.render.camDist || 1);
-    return { center, zoom };
+    for (const u of this.snapshot.units) { if (u.dead && u.kind !== 'player') continue; const m = this.units.get(u.id); if (m) pts.push({ x: m.position.x, y: 0, z: m.position.z }, { x: m.position.x, y: 1.6, z: m.position.z }); }
+    // всё поле боя целиком — чтобы видеть карту боя и куда можно идти
+    const f = this.snapshot.field;
+    for (const [x, y] of [[0, 0], [f.w, 0], [0, f.h], [f.w, f.h]]) { const w = this.world(x, y); pts.push({ x: w.x, y: 0, z: w.z }); }
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const p of pts) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); }
+    const center = { x: (x0 + x1) / 2, z: (z0 + z1) / 2 };
+    // Подбираем зум по настоящей проекции камеры: самый крупный, при котором всё в кадре с полями 6%.
+    const R = this.render, cam = this._probe || (this._probe = R.camera.clone());
+    cam.aspect = R.camera.aspect; cam.fov = R.camera.fov; cam.updateProjectionMatrix();
+    const v = new THREE.Vector3(), fits = (z) => {
+      cam.position.set(center.x, 0, center.z).addScaledVector(R.camOff, z * R.camDist);
+      cam.lookAt(center.x, 1, center.z); cam.updateMatrixWorld();
+      return pts.every(p => { v.set(p.x, p.y, p.z).project(cam); return Math.abs(v.x) <= 0.94 && Math.abs(v.y) <= 0.92; });
+    };
+    let lo = 0.2, hi = 6;
+    for (let k = 0; k < 18; k++) { const mid = (lo + hi) / 2; if (fits(mid)) hi = mid; else lo = mid; }
+    return { center, zoom: hi };
   }
   zoomToFit() { return this.frame().zoom; }
 
@@ -89,6 +105,17 @@ export class CombatView {
     // кольцо дальности оружия вокруг позиции «после плана»
     const r = Math.max(0.3, (snapshot.weapon?.range || 1) * this.S);
     this.reach.visible = planning; this.reach.scale.set(r, r, 1); this.reach.position.set(pp.x, 0.085, pp.z);
+    const f = snapshot.field, canStep = planning && snapshot.ap >= (snapshot.moveCost || 0);
+    for (const g of this.steps) {
+      const a = g.userData.angle * Math.PI / 180, fx = snapshot.planPos.x + Math.cos(a), fy = snapshot.planPos.y + Math.sin(a);
+      const inside = fx >= 0 && fy >= 0 && fx <= f.w && fy <= f.h;
+      const busyCell = snapshot.units.some(u => !u.dead && u.kind === 'monster' && Math.hypot(u.x - fx, u.y - fy) < 0.5);
+      g.visible = planning && inside && !busyCell;
+      if (!g.visible) continue;
+      const w = this.world(fx, fy); g.position.set(w.x, 0.09, w.z);
+      g.userData.disc.material.opacity = canStep ? 0.35 : 0.1; g.userData.rim.material.opacity = canStep ? 0.9 : 0.25;
+      g.userData.fx = fx; g.userData.fy = fy;
+    }
   }
 
   tick(dt) {
@@ -105,7 +132,14 @@ export class CombatView {
   hide() {
     this.snapshot = null;
     if (this.field) { this.render.scene.remove(this.field); this.field = null; }
-    for (const m of [this.ring, this.ghost, this.reach, this.me]) m.visible = false;
+    for (const m of [this.ring, this.ghost, this.reach, this.me, ...this.steps]) m.visible = false;
+  }
+
+  // Ближайшая точка шага к точке поля (если палец рядом с кружком) — угол шага.
+  stepAngleNear(p) {
+    let best = null;
+    for (const g of this.steps) if (g.visible && Math.hypot(g.userData.fx - p.x, g.userData.fy - p.y) < 0.45) best = g.userData.angle;
+    return best;
   }
 
   // Точка поля под пальцем (дробные координаты) или null.

@@ -50,7 +50,7 @@ export class GameClient {
     this.ambient = new Ambient({ render, world });
     const ui = {
       toast,
-      setExploreUi: (on) => { hud.setVisible(on); if (!on) $('actionBtn').style.display = 'none'; this.world?.setSignsVisible(on); if (this.monsters) this.monsters.hidePlates = !on; },
+      setExploreUi: (on) => { hud.setVisible(on); if (!on) $('actionBtn').style.display = 'none'; this.world?.setSignsVisible(on); if (this.monsters) { this.monsters.hidePlates = !on; this.monsters.placePlates(); } },
       sceneFraction: () => 0.54
     };
     this.combat = new CombatController({ api, render, monsters: this.monsters, player, ui });

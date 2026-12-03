@@ -97,7 +97,7 @@ function makeBuilding(b, group, out, origin) {
     const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), M({ color: 0xffc070, emissive: 0xffa040, emissiveIntensity: 2 }));
     lamp.position.set(b.door.x, 2.95, b.z + b.d / 2 + 0.3); group.add(lamp);
     const pl = new THREE.PointLight(0xffa050, 1.3, 10, 1.6); pl.position.set(b.door.x, 2.8, b.z + b.d / 2 + 1); group.add(pl);
-    const s = makeSign(b.name, 6.5); s.position.set(b.x, b.h + 1.1, b.z + b.d / 2); group.add(s);
+    const s = makeSign(b.name, 6.5); s.position.set(b.x, b.h + 1.1, b.z + b.d / 2); s.userData.sign = true; group.add(s);
     const doorWorld = { buildingId: b.buildingId, name: b.name, x: origin.x + b.door.x, z: origin.z + b.door.z };
     m.userData.door = doorWorld;
     out.clickable.push(m);
