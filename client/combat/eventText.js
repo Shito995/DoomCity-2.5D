@@ -15,10 +15,10 @@ export function eventText(ev, nameOf) {
     }
     case 'death': {
       const items = (ev.reward.items || []).map(i => ` +${i.name}${i.amount > 1 ? ' ×' + i.amount : ''}`).join('');
-      return `☠ ${nameOf(ev.unitId)} повержен! +${ev.reward.xp} ⭐ +${ev.reward.money} 💰${items}`;
+      return `☠ ${nameOf(ev.unitId)} повержен!${items ? ' Добыча:' + items : ''}`;
     }
-    case 'levelUp': return `⬆ Новый уровень ${ev.lvl}!`;
-    case 'heal': return `💊 Лечение: +${ev.amount} ❤`;
+    case 'levelUp': return `⬆ Новый уровень ${ev.lvl}!${ev.factionChoice ? ' Пора выбирать Семью!' : ''}`;
+    case 'heal': return `🍶 ${ev.item || 'Лечение'}: +${ev.amount} ❤`;
     case 'reload': return `🔄 Перезарядка: +${ev.amount} патр.`;
     case 'wait': return `⏳ Вы ждёте (−${ev.ap} ОД)`;
     case 'turnEnd': return '⏳ Ход сделан — раунд выполняется';
@@ -26,7 +26,10 @@ export function eventText(ev, nameOf) {
     case 'fail': return `⚠ ${nameOf(ev.unitId)}: ${ev.action} — ${ev.reason}`;
     case 'planned': return null;
     case 'cancelled': return `↩ Отменено: ${ev.action.label}`;
-    case 'victory': return `🏆 ПОБЕДА! Всего: +${ev.loot.xp} ⭐, +${ev.loot.money} 💰`;
+    case 'victory': {
+      const sk = Object.values(ev.loot.skills || {}).reduce((a, b) => a + b, 0);
+      return `🏆 ПОБЕДА!${sk ? ` Навыки выросли на ${sk.toFixed(2)}.` : ''}${ev.loot.items?.length ? ' Добыча — в рюкзаке.' : ''}`;
+    }
     case 'defeat': return '💀 Вы проиграли бой...';
     case 'fled': return '🏃 Вы сбежали из боя';
     default: return null;

@@ -110,7 +110,7 @@ export class GameClient {
 
   onCombatEnd(result, { defeat }) {
     if (result === 'lose' && defeat) {
-      this.modal.show(`<h2>💀 Вас вырубили</h2><p>Очнулись вы уже в баре. Кто-то притащил вас с Пустоши... и заодно облегчил карманы.</p><p>Потеряно: <b>${defeat.moneyLost} 💰</b>. Здоровье: ${defeat.hp}.</p>` + button('close', 'Встать и идти дальше'));
+      this.modal.show(`<h2>💀 Вас вырубили</h2><p>Очнулись вы уже в лагере. Кто-то притащил вас с острова.</p><p>После смерти боевые навыки слабеют: <b>−${defeat.skillLoss}</b> к каждому. Здоровье: ${defeat.hp}.</p>` + button('close', 'Встать и идти дальше'));
     }
     this.world.update(this.player.position.x, this.player.position.z);
   }
@@ -120,7 +120,7 @@ export class GameClient {
     const def = this.world.defAt(this.player.position.x, this.player.position.z);
     if (!def) return;
     this.modal.show(`<h2>📍 ${esc(def.name)}</h2><p>${esc(def.description || 'Описания нет.')}</p>` +
-      `<p class="about">Клетка карты: ${def.cx}, ${def.cy}${def.safe ? ' · безопасная зона' : ' · здесь водятся твари'}</p>` + button('close', 'Закрыть'));
+      `<p class="about">Клетка карты: [${esc(def.cell || def.cx + ':' + def.cy)}]${def.safe ? ' · безопасная зона' : ' · здесь водятся твари'}</p>` + button('close', 'Закрыть'));
   }
 
   showIntro() {
@@ -134,14 +134,14 @@ export class GameClient {
   showHelp() {
     this.modal.show(`<h2>☠ ГОРОД БЕЗ НАДЕЖД ☠</h2><p><b>Тест 2.5D-графики.</b> Режим: <b>${this.api.adapterName === 'php' ? 'сервер PHP' : 'локальный (боты)'}</b>.</p>
       <p>👆 <b>Нажми на землю</b> — персонаж пойдёт туда. Нажми на здание или врага — пойдёт к нему. Два пальца — приблизить/отдалить. На ПК: WASD и колесо мыши.</p>
-      <p>🍺 В <b>Охотничьем пабе</b> можно подлечиться, взять работу и расспросить о Городе и Семьях. 🛒 В <b>«Большом калибре»</b> — оружие, броня, патроны и аптечки. 📍 — описание места.</p>
-      <p>☠ Ворота на севере ведут на <b>Голую землю</b>: Крысятник, бродячие псы и логово арахноящеров. Бой пошаговый по клеткам: у тебя есть <b>очки действий (ОД)</b> на ход — трать их на шаги, удары, выстрелы и аптечки, потом жми «Закончить ход».</p>
+      <p>⛺ Вы — новичок в <b>Лагере беженцев</b>. Семьи у вас пока нет: выбрать её можно с 15 уровня. 🏛 <b>Штаб</b> — работа и рассказы о Городе. 🛒 <b>Раздача припасов</b> — оружие, одежда, патроны и выпивка. 💰 <b>Скупщик трофеев</b> покупает добычу. 🏥 <b>Полевой госпиталь</b> лечит за деньги. 📍 — описание места.</p>
+      <p>🦀 Твари водятся на <b>Северном острове</b> — к востоку и к югу от лагеря. Уровня здесь нет: растут <b>навыки</b> — каким оружием бьёшь, тот навык и растёт, а из навыков складывается уровень. Бой пошаговый: у тебя есть <b>очки действий (ОД)</b> на ход — трать их на шаги, удары и «Бухнуть», потом жми «Закончить ход».</p>
       <p>🐞 — режим отладки: журнал запросов и расчётов формул.</p>` + button('close', '▶ Начать'));
   }
 
   // Облик героя: Семья из состояния игры (когда появится выбор Семьи) либо тестовый облик из 🐞.
   lookOverride() { try { const v = localStorage.getItem('doomcity_look'); return v ? Number(v) : null; } catch { return null; } }
-  currentLook() { return this.lookOverride() ?? this.api.player?.family ?? null; }
+  currentLook() { return this.lookOverride() ?? this.api.player?.faction?.id ?? null; }
   applyLook() { this.player?.setLook(this.currentLook()); }
   setLookOverride(id) {
     try { id ? localStorage.setItem('doomcity_look', String(id)) : localStorage.removeItem('doomcity_look'); } catch {}

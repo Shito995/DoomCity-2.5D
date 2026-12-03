@@ -2,21 +2,46 @@
 
 Статусы: ✅ перенесено · 🟡 частично или с тестовыми числами · ⬜ ещё нет · ❓ в оригинале неизвестно.
 
+## Источники
+- **Дамп БД оригинала** `site_dump` (PostgreSQL, схема `game`) → `tools/import/import-dump.mjs` → `data/original/db/content.json` (полный импорт контента) и `data/original/db/game.json` (пакет зоны новичка для игры).
+- **Код сервера** (Perl: `battle.pm`, `GAME/Init.pm`, `TestGame.pm`, `code.pm`, `com_building_*.pm`) и проверенный перенос в `php_game` (Stage3/6/7Rules, калькуляторы) → `data/original/rules.js` и `core/formulas/FormulaEngine.js`.
+- **Тексты** (CSV `TheLastCity_text2translate.csv` = та же таблица `info_text0`) → `data/original/generated/`.
+
 ## Данные
 | Оригинал | Новая версия | Статус |
 |---|---|---|
-| Тексты `game.info_text0` / CSV `TheLastCity_text2translate.csv` | `data/original/generated/texts.ru.json` (импорт) | ✅ тексты |
-| Предметы 2000024, 2000139, 2000031, 2000041, 2000185, 2000172, 2000300, 2000086 (имя, описание) | `data/original/items.js` | ✅ |
-| `game.item` (dam, range, need_ammo_num, slot_id, attack_1/2_type) | `data/test/items.js` → потом `data/original/db` | 🟡 тестовые числа |
-| `game.attack_type` (bonus_acc, bonus_dam, ammo_cost, bonus_crit, ap_cost) | атаки в `data/test/items.js` (acc, dmg, ammo, crit, ap) | 🟡 |
-| `game.bonus` (b_weapon_acc, b_attack_od, …) | — | ⬜ |
-| Мобы 600141, 600142, 600144, 600145, 600147, 600148 (имя, уровень, оружие, описание) | `data/original/monsters.js` | ✅ |
-| Параметры мобов (HP, урон, ОД, опыт, деньги) | `data/test/monsters.js` | 🟡 ❓ таблица неизвестна |
-| Семьи faction_id 1…5, тексты 600101…600105, цвета `.fraction_N` | `data/original/families.js` | ✅ (номер Полиции 5 — 🟡) |
-| Клетки карты 3001017, 3000908; здания 1000452, 1000437; норы 1000461, 1000394 | `data/original/locations.js`, `data/chunks/*.js` | 🟡 тексты есть, координаты loc_x/loc_y из БД — нет |
-| `game.map` (loc_x, loc_y, info_id, картинки) | чанк = клетка (`core/world/ChunkCoords.js`) | 🟡 |
-| Предыстория 600014 | `data/original/texts.js` | ✅ |
-| Перки, состояния (опьянение, оглушение, кровотечение, слепота) | — | ⬜ |
+| `game.info_text0` (lang 0 ru, 1 en, 2 pl, 5 zh) | названия/описания в `content.json`, CSV-каталоги в `generated/` | ✅ |
+| `game.item` (item_id, dam, def, range, slot, skill, attack_1/2_type, need_ammo_*, cost, min_level, heap) | `CATALOG` по **item_id** (`data/registry.js`) | ✅ |
+| `game.attack_type` (ap_cost, ammo_cost, bonus_acc/dam/crit/range, эффекты) | `ATTACKS`, атаки оружия в бою | ✅ (эффекты drunk/stun/bleed/blind — ⬜) |
+| `game.mob_stat` (hp, armor, armor_b, weapon_id, skill_1..8, stat_1..4, level) | `MONSTERS` по **mob_id** | ✅ |
+| `game.mob_group`, `mob_group_info`, `mob_pop`, `mob_pop_info` | спавн групп по весам (`GameEngine._spawnGroup`) | ✅ (сколько групп на клетке — ⚠ тест) |
+| `game.mob_drop_item` (p, min_c, max_c) | добыча в рюкзак (`CombatEngine._kill`) | ✅ |
+| `game.map` (loc_x, loc_y, move_cost, pop_id, info_id) | чанки (`data/chunks/zone.js`), клетка [x:y] = чанк (x, −y) | ✅ зона новичка (11 клеток) |
+| `game.building` (b_id, type, status, loc) + `building_type` | постройки в чанках, поведение по типу (`BuildingSystem`) | 🟡 магазин, ломбард, госпиталь, Штаб; остальное ⬜ |
+| `game.building_shop_item` (cost, cost_type) | ассортимент и цены магазинов | ✅ |
+| `game.faction` (1–5, 10 «Новичок») + цвета `.fraction_N` | `FACTIONS` | ✅ |
+| `game.respawn`, `start_item` (partner 0), `reg_defined_params` | старт и возрождение | ✅ старт [53:2] — подтверждён владельцем |
+| `game.quest_list`, `quest_building` | список заданий Штаба (показ) | 🟡 шаги `quest_turn` — ⬜, задания в игре — ⚠ тест |
+| `game.perk`, `perk_need` | импортированы в `content.json` | ⬜ |
+| `game.level_delta`, `skill`, `slot`, `stat` | справочники | ✅ |
+
+## Правила (код сервера)
+| Оригинал | Новая версия | Статус |
+|---|---|---|
+| Уровень и характеристики из навыков (`LevelStatCalculator`, ALTERNATIVE_LEVEL) | `FormulaEngine.levelAndStats` | ✅ |
+| Макс. здоровье, ОД (`DerivedStatsCalculator`) | `maxHp`, `maxAp` | ✅ (бонусы вещей `game.bonus` — ⬜) |
+| Регенерация (`hpPerTick`, раз в 10 с) | `GameEngine.regen` | ✅ |
+| Меткость, уворот, дальность, шанс, крит (`battle.pm:592-688`) | `accuracy`, `evasion`, `rangeCoefficient`, `hitChance`, `critChance` | ✅ |
+| Защита новичка: моб < 10 ур. против бойца < 10 боёв (`battle.pm:629`) | `accuracy({ newbieShield })` | ✅ |
+| Урон min/max, броня процентом и безусловная, крит (`battle.pm:645-760`) | `damageRange`, `mitigate` | ✅ |
+| Рост навыков (оружие, броня, уворот), пирамида, NOOB_EXP_HALAVA ×5 до 15 ур. | `skillGain`, `armorSkillGain`, `evasionSkillGain`, `pyramid`, `noobMultiplier` | ✅ (где именно умножается ×5 — ⚠ допущение) |
+| Бутылки лечат («Бухнуть», атака 200) | `drinkHeal` | ✅ (опьянение — ⬜) |
+| Смерть: −0.05 к боевым навыкам > 15 (`applyDeathPenalty`) | `deathPenalty`, `CharacterSystem.applyDeath` | ✅ (шок смерти — ⬜; здоровье после смерти — ⚠ тест) |
+| Цены магазина и скупки (`Shop/PawnPriceCalculator`) | `shopPrice`, `pawnPrice` | ✅ до 15 ур. (запасы магазина — ⬜) |
+| Госпиталь (`hospitalHealCost`) | `hospitalCost` | ✅ |
+| Выбор Семьи на 15 ур. (`TestGame.pm:3874`, `COM_END_KMB`) | флаг `mustChooseFaction` | 🟡 экран выбора — следующий шаг |
+| ОД моба | формула игрока | ⚠ допущение |
+| Поле боя 10×7, непрерывные координаты | поле 7×7 клеток, расстояние − 0.5 клетки | ⚠ адаптация |
 
 ## Функции и экраны
 | Оригинал (шаблон / действие) | Новая версия (API / модуль) | Статус |

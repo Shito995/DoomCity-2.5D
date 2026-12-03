@@ -59,6 +59,12 @@ export const PROC = {
     c.fillStyle = '#6a3c22'; c.fillRect(0, 0, s, s); specks(c, s, 2600, ['#7d4a28', '#5a311b', '#8c5630', '#4a2a18', '#3a3a3a'], 1, 4);
     for (let x = 0; x < s; x += 16) { c.fillStyle = 'rgba(0,0,0,.28)'; c.fillRect(x, 0, 3, s); c.fillStyle = 'rgba(255,200,150,.08)'; c.fillRect(x + 4, 0, 2, s); }
   },
+  tex_water(c, s) {
+    const g = c.createLinearGradient(0, 0, s, s); g.addColorStop(0, '#1d3138'); g.addColorStop(1, '#243c42'); c.fillStyle = g; c.fillRect(0, 0, s, s);
+    c.strokeStyle = 'rgba(160,200,200,.12)'; c.lineWidth = 2;
+    for (let k = 0; k < 26; k++) { const x = Math.random() * s, y = Math.random() * s, w = rnd(12, 40); c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + w / 2, y - 3, x + w, y); c.stroke(); }
+    specks(c, s, 400, ['rgba(0,0,0,.15)', 'rgba(120,170,170,.08)']);
+  },
   tex_roof(c, s) { c.fillStyle = '#2e2b28'; c.fillRect(0, 0, s, s); specks(c, s, 2600, ['#26231f', '#393530', '#1f1d1a', '#423c35'], 1, 4); },
   tex_wood(c, s) {
     c.fillStyle = '#4a3220'; c.fillRect(0, 0, s, s);

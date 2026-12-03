@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { monsterVisual, ITEM_VISUALS } from './visuals.js';
+import { monsterVisual, itemVisual } from './visuals.js';
 
 // Процедурные low-poly модели. Позже их можно заменить GLB-моделями из assets/models/.
 const M = (o) => new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.9, metalness: 0 }, o));
@@ -80,11 +80,28 @@ export function makeArachno(spikes = false) {
   return g;
 }
 
+export function makeCrab(color = 0xb0552e) {
+  const g = new THREE.Group(); const m = M({ color }), dark = M({ color: 0x3a1a10 });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 6), m); body.scale.set(1.25, 0.45, 1); body.position.y = 0.36; g.add(body);
+  const legs = [];
+  for (const sx of [-1, 1]) for (const k of [-0.22, 0, 0.22]) {
+    const l = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.06), m); l.position.set(sx * 0.58, 0.22, k); l.rotation.z = sx * 0.5; g.add(l); legs.push(l);
+  }
+  for (const sx of [-1, 1]) {
+    const c = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.16, 0.34), m); c.position.set(sx * 0.42, 0.38, 0.55); g.add(c);
+    const e = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 4), dark); e.position.set(sx * 0.14, 0.6, 0.36); g.add(e);
+  }
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  g.userData = { kind: 'crab', legs, body };
+  return g;
+}
+
 export function animModel(m, moving, ph) {
   const u = m.userData, s = moving ? Math.sin(ph) : 0, k = moving ? 1 : 0;
   if (u.sprite) { u.sprite.position.y = u.sprite.userData.baseY + (moving ? Math.abs(s) * 0.07 : 0); return; }
   if (u.kind === 'human') { u.lL.rotation.x = s * 0.6; u.lR.rotation.x = -s * 0.6; u.aL.rotation.x = -s * 0.5; u.aR.rotation.x = s * 0.5 * k; }
   else if (u.kind === 'dog') u.legs.forEach((l, i) => { l.rotation.x = (i % 3 === 0 ? s : -s) * 0.7; });
+  else if (u.kind === 'crab') u.legs.forEach((l, i) => { l.rotation.y = (i % 2 ? s : -s) * 0.4; });
   else if (u.kind === 'rat') u.body.position.y = 0.38 + Math.abs(s) * 0.06;
   else if (u.kind === 'arachno') { u.legs.forEach((l, i) => { l.rotation.y = (i % 2 ? s : -s) * 0.35; }); u.tail.rotation.x = Math.sin(ph * 0.5) * 0.15; }
 }
@@ -95,10 +112,12 @@ export function attachWeapon(model, weaponId) {
   if (!arm) return;
   if (model.userData.wpn) { arm.remove(model.userData.wpn); model.userData.wpn = null; }
   model.userData.wpnId = weaponId;
-  const kind = typeof weaponId === 'string' ? weaponId : ITEM_VISUALS[weaponId]?.mesh;
+  const kind = typeof weaponId === 'string' ? weaponId : itemVisual(weaponId)?.mesh;
   if (!kind) return;
   let m;
   if (kind === 'club') { m = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.1, 6), M({ color: 0x6a5a4a, metalness: 0.5 })); m.rotation.x = Math.PI / 2; m.position.set(0, -0.72, 0.35); }
+  else if (kind === 'knife') { m = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.45, 0.09), M({ color: 0xb8b8b8, metalness: 0.8, roughness: 0.35 })); m.rotation.x = Math.PI / 2; m.position.set(0, -0.72, 0.25); }
+  else if (kind === 'pistol') { m = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.14, 0.42), M({ color: 0x2a2a2a, metalness: 0.6 })); m.position.set(0, -0.72, 0.2); }
   else if (kind === 'machete') { m = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.9, 0.14), M({ color: 0xc0c0c0, metalness: 0.8, roughness: 0.3 })); m.rotation.x = Math.PI / 2; m.position.set(0, -0.72, 0.4); }
   else { m = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.15, 1), M({ color: 0x2a2a2a, metalness: 0.6 })); m.position.set(0, -0.72, 0.35); }
   m.castShadow = true;
@@ -112,6 +131,7 @@ export function makeMonsterModel(type) {
   if (v.model === 'human') { mesh = makeHuman(v.colors); if (v.weapon) attachWeapon(mesh, v.weapon); }
   else if (v.model === 'dog') mesh = makeDog(v.color);
   else if (v.model === 'arachno') mesh = makeArachno(v.spikes);
+  else if (v.model === 'crab') mesh = makeCrab(v.color);
   else mesh = makeRat(v.color);
   if (v.scale) mesh.scale.setScalar(v.scale);
   return mesh;
