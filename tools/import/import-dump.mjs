@@ -16,7 +16,7 @@ export const CONTENT_TABLES = [
   'mob_stat', 'mob_group', 'mob_group_info', 'mob_pop', 'mob_pop_info', 'mob_drop_item',
   'map', 'building', 'building_type', 'building_shop_item', 'building_portal_way',
   'faction', 'respawn', 'start_item', 'reg_defined_params', 'level_delta',
-  'perk', 'perk_need', 'quest_list', 'quest_building', 'quest_regular', 'info_text0'
+  'bonus', 'perk', 'perk_need', 'quest_list', 'quest_building', 'quest_regular', 'info_text0'
 ];
 
 const num = (v) => v === null || v === '' ? null : (Number.isFinite(+v) ? +v : v);
@@ -86,6 +86,13 @@ export function buildContent(t) {
   out.startItems = (t.start_item || []).filter(s => s.partner_id === '0').map(s => ({ slot: n0(s.slot_id), itemId: n0(s.item_id), state: n0(s.state) }));
   out.regParams = (t.reg_defined_params || []).map(r => ({ sexId: n0(r.sex_id), factionId: n0(r.faction_id), stats: [1, 2, 3, 4].map(k => n0(r['stat' + k])), skills: [1, 2, 3, 4, 5, 6, 7, 8].map(k => n0(r['skill' + k])) }));
   out.levelDelta = (t.level_delta || []).map(l => ({ id: n0(l.id), min: n0(l.min), max: n0(l.max) })).sort((a, b) => a.min - b.min);
+  // Бонусы (game.bonus): только ненулевые поля b_*. Бонус Семьи — bonus_id = faction_id (рейтинг 0).
+  out.bonuses = {};
+  for (const b of t.bonus || []) {
+    const v = {};
+    for (const [k, x] of Object.entries(b)) if (k.startsWith('b_') && x !== null && +x !== 0) v[k] = +x;
+    out.bonuses[b.bonus_id] = { bonusId: n0(b.bonus_id), factionId: n0(b.faction_id), rating: n0(b.rating), infoId: num(b.info_id), values: v };
+  }
   out.perks = Object.fromEntries((t.perk || []).map(p => [p.perk_id, { perkId: n0(p.perk_id), infoId: num(p.info_id), ...T(p.info_id), slotNeed: n0(p.slot_need), skillNeed: n0(p.skill_need), rounds: n0(p.rounds), bonusId: n0(p.bonus_id), active: n0(p.is_active), coolDown: n0(p.cool_down) }]));
   for (const p of t.perk_need || []) if (out.perks[p.perk_id]) out.perks[p.perk_id].need = { level: n0(p.level), factionId: n0(p.faction_id), sexId: n0(p.sex_id) };
   out.quests = Object.fromEntries((t.quest_list || []).map(q => [q.quest_id, { questId: n0(q.quest_id), infoId: num(q.info_id), ...T(q.info_id), comment: q.comment, level: n0(q.level), levelMax: n0(q.level_max), factionId: n0(q.faction_id), status: n0(q.status), auto: n0(q.auto) }]));
@@ -96,8 +103,8 @@ export function buildContent(t) {
 
 // Зона, из которой собирается игровой пакет: связная область проходимых клеток от старта новичка
 // (обход в ширину по move_cost > 0, 4 направления) + непроходимые соседи (река) для вида.
-export function zoneCells(content, start = '53:2') {
-  const walk = (k) => (content.map[k]?.moveCost || 0) > 0;
+export function zoneCells(content, start = '53:2', inZone = null) {
+  const walk = (k) => (content.map[k]?.moveCost || 0) > 0 && (!inZone || inZone(content.map[k]));
   const seen = new Set([start]), q = [start], edge = new Set();
   while (q.length) {
     const [x, y] = q.shift().split(':').map(Number);
@@ -111,12 +118,21 @@ export function zoneCells(content, start = '53:2') {
 }
 
 // Игровой пакет: только то, что нужно клиенту для текущей зоны (полный content.json в сборку не входит).
+// Кварталы Семей: связная область клеток, которыми владеет Семья (game.map.faction_owner), от её столицы
+// (game.respawn, city 0). Соседние клетки города пока закрыты (closed) — перенос всего города в 0.13.
+export function factionCapitals(content) {
+  return Object.fromEntries(content.respawn.filter(r => r.cityId === 0 && r.factionId >= 1 && r.factionId <= 5).map(r => [r.factionId, `${r.x}:${r.y}`]));
+}
+
 export function buildGameSubset(content, starts = ['53:2']) {
   const cells = new Set(), edge = new Set();
-  for (const st of starts) { const z = zoneCells(content, st); z.walkable.forEach(c => cells.add(c)); z.edge.forEach(c => edge.add(c)); }
+  const add = (z) => { z.walkable.forEach(c => cells.add(c)); z.edge.forEach(c => edge.add(c)); };
+  for (const st of starts) add(zoneCells(content, st));
+  const capitals = factionCapitals(content);
+  for (const [f, cell] of Object.entries(capitals)) add(zoneCells(content, cell, (m) => m.factionOwner === Number(f)));
   const map = {};
   for (const k of cells) map[k] = { ...content.map[k], walkable: true };
-  for (const k of edge) if (!cells.has(k)) { const { long, ...m } = content.map[k]; map[k] = { ...m, walkable: false }; }
+  for (const k of edge) if (!cells.has(k)) { const { long, ...m } = content.map[k]; map[k] = { ...m, walkable: false, closed: m.moveCost > 0 }; }
   const buildings = Object.fromEntries(Object.values(content.buildings).filter(b => cells.has(`${b.x}:${b.y}`)).map(b => [b.bId, b]));
   const shopItems = Object.fromEntries(Object.keys(buildings).filter(id => content.shopItems[id]).map(id => [id, content.shopItems[id]]));
   const pops = new Set(Object.values(map).filter(m => m.walkable && m.popId).map(m => String(m.popId)));
@@ -137,7 +153,8 @@ export function buildGameSubset(content, starts = ['53:2']) {
   const quests = Object.fromEntries([...questIds].filter(q => content.quests[q]).map(q => [q, content.quests[q]]));
   const questBuildings = Object.fromEntries(Object.keys(buildings).filter(b => content.questBuildings[b]).map(b => [b, content.questBuildings[b]]));
   const { source, importedAt, slots, skills, stats, itemTypes, ammoTypes, buildingTypes, factions, respawn, startItems, regParams, levelDelta } = content;
-  return { source, importedAt, zone: { starts, cells: [...cells].sort(), edge: [...edge].sort() },
+  const bonuses = Object.fromEntries(Object.values(content.bonuses || {}).filter(b => b.factionId >= 1 && b.factionId <= 5).map(b => [b.bonusId, b]));
+  return { source, importedAt, zone: { starts, capitals, cells: [...cells].sort(), edge: [...edge].sort() }, bonuses,
     slots, skills, stats, itemTypes, ammoTypes, buildingTypes, factions, respawn, startItems, regParams, levelDelta,
     map, buildings, shopItems, mobPops, mobGroups, mobs, mobDrops, items, attackTypes, quests, questBuildings };
 }

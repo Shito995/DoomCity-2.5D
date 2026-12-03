@@ -32,6 +32,8 @@ export const ORIGINAL_QUEST_BUILDINGS = DB.questBuildings;
 export const ORIGINAL_START_ITEMS = DB.startItems;
 export const ORIGINAL_SKILLS = DB.skills;
 export const ORIGINAL_SLOTS = DB.slots;
+export const ORIGINAL_BONUSES = DB.bonuses;
+export const ORIGINAL_CAPITALS = DB.zone.capitals;
 
 // Семьи: имя и info_id — из game.faction; цвет, тексты и бонусы — из шаблонов/текстов (families.js).
 export const FACTIONS = Object.fromEntries(Object.values(DB.factions).map(f => [f.factionId, { ...(ORIGINAL_FAMILIES[f.factionId] || {}), ...f, src: src('faction', f.factionId) }]));

@@ -48,5 +48,11 @@ export const RULES = {
     shopPriceMultiplier: 1.9, shopSkillNumerator: 110, shopSkillCap: 100,
     pawnPriceMultiplier: 0.5, lowLevelExclusive: 15
   },
-  hospital: { src: 'php_game HealthCalculator::hospitalHealCost' }
+  hospital: { src: 'php_game HealthCalculator::hospitalHealCost' },
+  factions: {
+    src: 'com_map_action.pm::do_command_COM_END_KMB (638–670), php_game FactionChoiceService; бонус Семьи — game.bonus с bonus_id = faction_id (рейтинг 0)',
+    newbieFactionId: 10,
+    choosable: [1, 2, 3, 4, 5],
+    capitalCity: 0               // столица = game.respawn(faction, city 0)
+  }
 };
