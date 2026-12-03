@@ -83,6 +83,8 @@ export class CombatController {
     this.render.setFocus(this.view.frame().center, true);
     this.render.setZoomOverride(() => this.view.zoomToFit());
     this.render.setOcclusionTargets([...meshes.values()]);
+    { const f = s.field, a = this.view.world(0, 0), b = this.view.world(f.w, f.h);
+      this.render.setOcclusionArea({ x0: Math.min(a.x, b.x) - 0.5, x1: Math.max(a.x, b.x) + 0.5, z0: Math.min(a.z, b.z) - 0.5, z1: Math.max(a.z, b.z) + 0.5 }); }
     this.panel.show();
     for (const ev of res.events) this.panel.event(ev, this.nameOf);
     this.timer = s.secondsLeft;
@@ -152,10 +154,19 @@ export class CombatController {
     const near = s.units.find(u => !u.dead && u.kind === 'monster' && Math.hypot(u.x - p.x, u.y - p.y) < 0.6);
     if (near) return this.run(this.api.combatSelectTarget(near.id));
     // шаг (ba=52) в сторону нажатой точки от позиции «после плана»
-    const snap = this.view.stepAngleNear(p);
-    const angle = snap ?? Math.atan2(p.y - s.planPos.y, p.x - s.planPos.x) * 180 / Math.PI;
+    // зелёная клетка — дойти до неё сразу: нужное число шагов в её сторону
+    const cell = this.view.stepsTo(s, Math.floor(p.x), Math.floor(p.y));
+    if (cell) return this.walkSteps(cell.angle, cell.k);
+    const angle = Math.atan2(p.y - s.planPos.y, p.x - s.planPos.x) * 180 / Math.PI;
     if (Math.hypot(p.y - s.planPos.y, p.x - s.planPos.x) < 0.2) return;
     return this.run(this.api.combatMove(+angle.toFixed(1)));
+  }
+
+  async walkSteps(angle, k) {
+    for (let i = 0; i < k; i++) {
+      const r = await this.run(this.api.combatMove(+angle.toFixed(1)));
+      if (!r?.ok && r !== undefined) break;
+    }
   }
 
   update(dt) {
@@ -192,6 +203,7 @@ export class CombatController {
     this.render.setZoomOverride(null);
     this.render.setViewShift(false);
     this.render.setOcclusionTargets(null);
+    this.render.setOcclusionArea(null);
     this.render.setViewportFraction(1);
     const loc = res.data.location;
     this.player.mesh.rotation.z = 0;

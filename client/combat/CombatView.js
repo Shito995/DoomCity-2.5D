@@ -16,16 +16,10 @@ export class CombatView {
     this.reach = new THREE.Mesh(new THREE.RingGeometry(0.97, 1, 48), ringMat(0xffd27a, 0.45));
     this.me = new THREE.Mesh(new THREE.CircleGeometry(0.5, 24), ringMat(0x3399ff, 0.45));
     for (const m of [this.ring, this.ghost, this.reach, this.me]) { m.rotation.x = -Math.PI / 2; m.visible = false; render.scene.add(m); }
-    // Куда можно шагнуть: 8 точек на расстоянии одного шага (ba=52, шаг = 1 по полю) от позиции «после плана».
+    // Клетки, куда можно дойти в этом ходу (хватает ОД на нужное число шагов ba=52, шаг = 1 по полю).
     // Только подсказка интерфейса: сам шаг и его цена считаются в GameAPI.
-    this.steps = [];
-    for (let i = 0; i < 8; i++) {
-      const g = new THREE.Group();
-      const disc = new THREE.Mesh(new THREE.CircleGeometry(0.4, 20), ringMat(0x9fe870, 0.35));
-      const rim = new THREE.Mesh(new THREE.RingGeometry(0.36, 0.44, 20), ringMat(0xc8ff9a, 0.9));
-      for (const m of [disc, rim]) { m.rotation.x = -Math.PI / 2; g.add(m); }
-      g.userData = { angle: i * 45, disc, rim }; g.visible = false; render.scene.add(g); this.steps.push(g);
-    }
+    this.cellMat = ringMat(0x6fdc4a, 0.32); this.cellEdge = ringMat(0xb8ff8a, 0.85);
+    this.cells = [];
   }
 
   get S() { return this.snapshot.field.anchor.scale; }
@@ -105,17 +99,7 @@ export class CombatView {
     // кольцо дальности оружия вокруг позиции «после плана»
     const r = Math.max(0.3, (snapshot.weapon?.range || 1) * this.S);
     this.reach.visible = planning; this.reach.scale.set(r, r, 1); this.reach.position.set(pp.x, 0.085, pp.z);
-    const f = snapshot.field, canStep = planning && snapshot.ap >= (snapshot.moveCost || 0);
-    for (const g of this.steps) {
-      const a = g.userData.angle * Math.PI / 180, fx = snapshot.planPos.x + Math.cos(a), fy = snapshot.planPos.y + Math.sin(a);
-      const inside = fx >= 0 && fy >= 0 && fx <= f.w && fy <= f.h;
-      const busyCell = snapshot.units.some(u => !u.dead && u.kind === 'monster' && Math.hypot(u.x - fx, u.y - fy) < 0.5);
-      g.visible = planning && inside && !busyCell;
-      if (!g.visible) continue;
-      const w = this.world(fx, fy); g.position.set(w.x, 0.09, w.z);
-      g.userData.disc.material.opacity = canStep ? 0.35 : 0.1; g.userData.rim.material.opacity = canStep ? 0.9 : 0.25;
-      g.userData.fx = fx; g.userData.fy = fy;
-    }
+    this._updateCells(snapshot, planning);
   }
 
   tick(dt) {
@@ -132,14 +116,37 @@ export class CombatView {
   hide() {
     this.snapshot = null;
     if (this.field) { this.render.scene.remove(this.field); this.field = null; }
-    for (const m of [this.ring, this.ghost, this.reach, this.me, ...this.steps]) m.visible = false;
+    for (const m of [this.ring, this.ghost, this.reach, this.me, ...this.cells]) m.visible = false;
   }
 
-  // Ближайшая точка шага к точке поля (если палец рядом с кружком) — угол шага.
-  stepAngleNear(p) {
-    let best = null;
-    for (const g of this.steps) if (g.visible && Math.hypot(g.userData.fx - p.x, g.userData.fy - p.y) < 0.45) best = g.userData.angle;
-    return best;
+  _cell(i) {
+    if (!this.cells[i]) {
+      const S = this.S, g = new THREE.Group();
+      const fill = new THREE.Mesh(new THREE.PlaneGeometry(0.9 * S, 0.9 * S), this.cellMat);
+      const edge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(0.9 * S, 0.9 * S)), new THREE.LineBasicMaterial({ color: 0xb8ff8a, transparent: true, opacity: 0.9 }));
+      for (const m of [fill, edge]) { m.rotation.x = -Math.PI / 2; g.add(m); }
+      g.visible = false; this.render.scene.add(g); this.cells[i] = g;
+    }
+    return this.cells[i];
+  }
+
+  // Сколько шагов до клетки (i, j) от позиции «после плана»; null — нельзя.
+  stepsTo(snapshot, i, j) {
+    const p = snapshot.planPos, cx = i + 0.5, cy = j + 0.5, d = Math.hypot(cx - p.x, cy - p.y);
+    if (d < 0.5) return null;
+    if (snapshot.units.some(u => !u.dead && u.kind === 'monster' && Math.hypot(u.x - cx, u.y - cy) < 0.5)) return null;
+    const k = Math.max(1, Math.round(d)), n = Math.floor(snapshot.ap / Math.max(1, snapshot.moveCost || 1));
+    return k <= n ? { k, angle: Math.atan2(cy - p.y, cx - p.x) * 180 / Math.PI } : null;
+  }
+
+  _updateCells(snapshot, planning) {
+    const f = snapshot.field; let n = 0;
+    if (planning) for (let i = 0; i < f.w; i++) for (let j = 0; j < f.h; j++) {
+      if (!this.stepsTo(snapshot, i, j)) continue;
+      const g = this._cell(n++), w = this.world(i + 0.5, j + 0.5);
+      g.position.set(w.x, 0.08, w.z); g.visible = true;
+    }
+    for (let k = n; k < this.cells.length; k++) this.cells[k].visible = false;
   }
 
   // Точка поля под пальцем (дробные координаты) или null.

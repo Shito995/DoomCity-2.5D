@@ -76,7 +76,7 @@ function makeBuilding(b, group, out, origin) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h, b.d), [sx, sx, rf, rf, sz, sz]);
   m.position.set(b.x, b.h / 2, b.z); m.castShadow = m.receiveShadow = true; group.add(m);
   m.userData.mats = [sx, sz, rf];
-  if (b.h > 3) out.occluders.push(m);
+  out.occluders.push(m);   // любая постройка может закрыть бойца (в бою поле часто заходит под дом)
   if (b.ruined) {
     for (let i = 0; i < 4; i++) {
       const cw = b.w * rnd(0.2, 0.45), cd = b.d * rnd(0.2, 0.45), ch = rnd(1, 3.2);

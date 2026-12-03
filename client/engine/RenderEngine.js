@@ -96,6 +96,8 @@ export class RenderEngine {
   setViewShift(on) { if (this.viewShift !== on) { this.viewShift = on; this.applyView(); } }
   setOcclusionTarget(obj) { this.occlusionTarget = obj; }
   setOcclusionTargets(list) { this.occlusionTargets = list && list.length ? list : null; }
+  // В бою: все постройки, стоящие на поле боя (x0..x1, z0..z1), всегда полупрозрачные — бойцы не прячутся внутри домов.
+  setOcclusionArea(a) { this.occlusionArea = a || null; }
   // Сцена занимает верхнюю часть экрана (frac), снизу — панель управления; панели не перекрывают бойцов.
   setViewportFraction(frac) { if (this.vpFrac !== frac) { this.vpFrac = frac; this.resize(); } }
   get vpW() { return innerWidth; }
@@ -142,6 +144,11 @@ export class RenderEngine {
       this.occRay.set(this.camera.position, dir);
       this.occRay.far = dist;
       for (const h of this.occRay.intersectObjects(list, true)) { let o = h.object; while (!o.userData.mats && o.parent) o = o.parent; hits.add(o); }
+    }
+    const a = this.occlusionArea;
+    if (a) for (const o of list) {
+      const bb = o.userData.box || (o.userData.box = new THREE.Box3().setFromObject(o));
+      if (bb.max.x > a.x0 && bb.min.x < a.x1 && bb.max.z > a.z0 && bb.min.z < a.z1) hits.add(o);
     }
     for (const o of list) {
       const t = hits.has(o) ? 0.28 : 1;
