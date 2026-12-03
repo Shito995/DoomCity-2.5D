@@ -7,8 +7,10 @@ const H = Math.PI / 2;
 
 const base = {
   cx: 0, cy: 1,
-  name: 'Пустошь',
+  name: 'Голая земля',
   biome: 'wasteland',
+  // «Bare land» (Карта1 #3000908 / #3001119), перевод с английской версии
+  description: 'Большую часть Города Катаклизм даже не разрушил — он стёр её с лица земли и из памяти людей, будто нарочно. Там, где стояли дома и учреждения, теперь лишь пустырь, заросший жёсткой дикой травой, кучи битого камня, обломки бетона. И не догадаешься, что здесь что-то было.',
   safe: false,
   grounds: [{ tex: 'tex_dirt', x: 0, z: 0, w: 80, d: 56, rx: 16, ry: 11 }],
   roads: [{ tex: 'tex_asphalt', x: 0, z: 13, w: 6, d: 30, rx: 1, ry: 5, y: 0.02 }],
@@ -25,15 +27,23 @@ const base = {
     { type: 'car', x: 18, z: -4, rot: H },
     { type: 'car', x: -25, z: -16, rot: 0 }
   ],
-  decor: [],
-  signs: [],
+  // Логова и норы — места из оригинала: «Rat House» (#1000461) и «Arachno-Lizard's Lair» (#1000394…1000398)
+  decor: [
+    { type: 'hole', x: -8, z: 18, r: 1.4 },
+    { type: 'hole', x: 14, z: -20, r: 1.2 },
+    { type: 'hole', x: -22, z: -14, r: 1.0 }
+  ],
+  signs: [
+    { text: 'Крысятник', x: -8, y: 2.6, z: 18, w: 3.6 },
+    { text: 'Логово арахноящеров', x: 14, y: 2.6, z: -20, w: 5 }
+  ],
   spawns: {
     count: 9,
     rect: { x0: -34, x1: 34, z0: -24, z1: 20 },
     avoid: [{ x0: -6, x1: 6, z0: 16, z1: 28 }],
     zones: [
-      { z0: 4, z1: 28, types: ['rat', 'rat', 'dog'] },
-      { z0: -28, z1: 4, types: ['dog', 'raider', 'raider'] }
+      { z0: 4, z1: 28, types: ['rat', 'rat', 'dog', 'mutorat'] },
+      { z0: -28, z1: 4, types: ['dog', 'dog_leader', 'arachno', 'arachno', 'arachno_spiked', 'mutorat'] }
     ]
   }
 };

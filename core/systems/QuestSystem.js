@@ -19,9 +19,10 @@ export class QuestSystem {
     return q;
   }
 
-  onKill(c, monsterType) {
+  // monsterType — id монстра, family — его вид (rat, dog, arachno)
+  onKill(c, monsterType, family) {
     const q = this.current(c);
-    if (q && c.quest.taken && (q.type === 'any' || q.type === monsterType)) c.quest.prog++;
+    if (q && c.quest.taken && (q.type === 'any' || q.type === monsterType || q.type === family)) c.quest.prog++;
   }
 
   // Завершение: возвращает награду; деньги/опыт начисляет вызывающий через свои системы.

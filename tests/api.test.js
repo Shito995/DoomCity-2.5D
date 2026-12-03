@@ -55,7 +55,7 @@ describe('GameAPI + LocalGameAdapter', () => {
   it('полный сценарий: чанк → бой → ход → завершение', async () => {
     const api = local();
     const ch = await api.getChunk(0, 1);
-    expect(ch.data.chunk.name).toBe('Пустошь');
+    expect(ch.data.chunk.name).toBe('Голая земля');
     const m = ch.data.monsters[0];
     const st = await api.startCombat({ monsterId: m.id, playerPos: { x: m.x, z: m.z + 3 }, monsters: [] });
     expect(st.ok).toBe(true);

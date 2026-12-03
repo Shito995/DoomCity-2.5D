@@ -109,7 +109,7 @@ describe('CombatEngine: раунд = планирование ОД + выпол�
     expect(types).toEqual(expect.arrayContaining(['death', 'victory']));
     expect(cb.result).toBe('win');
     expect(char.kills).toBe(1);
-    expect(char.xp).toBe(12);
+    expect(char.xp).toBe(10); // Крыса: 10 опыта
   });
 
   it('сбежать можно, только пока не потрачены ОД', () => {

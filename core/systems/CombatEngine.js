@@ -401,7 +401,7 @@ export class CombatEngine {
     if (this.F.rollDrop('medkit', this.b.loot.medkitDropChance)) { char.medkits++; items.push({ id: 'medkit', amount: 1 }); }
     if (d.ammoDrop && this.F.rollDrop('ammo', d.ammoDrop.chance)) { const n = this.F.lootAmmo(d.ammoDrop.amount); char.ammo += n; items.push({ id: 'ammo', amount: n }); }
     cb.loot.items.push(...items);
-    this.quests.onKill(char, u.type);
+    this.quests.onKill(char, u.type, d.family);
     events.push({ type: 'death', unitId: u.id, reward: { xp: d.xp, money, items } });
     events.push(...this.chars.gainXp(char, d.xp));
     if (cb.targetId === u.id) cb.targetId = this._nearest(cb)?.id || null;
@@ -449,6 +449,7 @@ export class CombatEngine {
       planPos: { i: s.i, j: s.j },
       units: cb.units.map(u => ({
         id: u.id, kind: u.kind, type: u.type || null, name: u.name, group: u.group, lvl: u.kind === 'player' ? char.lvl : u.lvl,
+        desc: u.kind === 'monster' ? MONSTERS[u.type].desc : null, weaponName: u.kind === 'monster' ? MONSTERS[u.type].attack.n : null,
         i: u.i, j: u.j, dead: !!u.dead,
         hp: u.kind === 'player' ? char.hp : u.hp, maxHp: u.kind === 'player' ? char.maxHp : u.maxHp,
         distance: u.kind === 'monster' && !u.dead ? cheb(s, u) : null,

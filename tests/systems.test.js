@@ -66,3 +66,36 @@ describe('Экономика, инвентарь, здания, задания',
     expect(g.char).toMatchObject({ lvl: 2, xp: 5, maxHp: 62, hp: 62, str: 1, stats: { dex: 22, vit: 22, skill: 33, mask: 22 } });
   });
 });
+
+describe('Контент оригинала', () => {
+  it('мобы с именами и уровнями из текстов оригинала', async () => {
+    const { MONSTERS } = await import('../data/monsters.js');
+    expect(MONSTERS.rat).toMatchObject({ name: 'Крыса', lvl: 2, family: 'rat' });
+    expect(MONSTERS.arachno_spiked).toMatchObject({ name: 'Шипастый арахноящер', lvl: 5, family: 'arachno' });
+    for (const m of Object.values(MONSTERS)) expect(m.desc.length).toBeGreaterThan(20);
+  });
+
+  it('пять Семей с цветами из CSS оригинала', async () => {
+    const { FAMILIES } = await import('../data/lore.js');
+    expect(FAMILIES.map(f => f.name)).toEqual(['Танталья', 'Ляо-Хань', 'Мамбато', 'Мирошники', 'Полиция']);
+    for (const f of FAMILIES) { expect(f.color).toMatch(/^#[0-9a-f]{6}$/); expect(f.text.length).toBeGreaterThan(500); }
+  });
+
+  it('в пабе можно послушать предысторию и расспросить о Семьях', () => {
+    const { engine: g } = makeEngine();
+    const h = g.buildingAction({ id: 'bar', action: 'lore_history' });
+    expect(h.view.text).toContain('Катаклизм');
+    const f = g.buildingAction({ id: 'bar', action: 'lore_families' });
+    expect(f.view.actions).toHaveLength(5);
+    const t = g.buildingAction({ id: 'bar', action: 'lore_family', arg: 'mambato' });
+    expect(t.view.text).toContain('Мамбато');
+  });
+
+  it('задание засчитывает убийства по виду твари (крыса и мутокрыса — обе «крысы»)', () => {
+    const { engine: g } = makeEngine();
+    g.buildingAction({ id: 'bar', action: 'quest_take' });
+    g.quests.onKill(g.char, 'mutorat', 'rat');
+    g.quests.onKill(g.char, 'dog', 'dog');
+    expect(g.char.quest.prog).toBe(1);
+  });
+});

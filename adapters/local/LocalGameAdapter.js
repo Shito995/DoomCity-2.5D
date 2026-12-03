@@ -1,5 +1,6 @@
 import { GameEngine } from '../../core/GameEngine.js';
 import { BALANCE } from '../../data/balance.js';
+import { PREHISTORY } from '../../data/lore.js';
 
 const SAVE_KEY = 'doomcity25d_save_v2';
 
@@ -19,7 +20,7 @@ export class LocalGameAdapter {
     const g = this.engine;
     const combat = (type) => (p) => g.combatAction(type, p);
     this.handlers = {
-      init: () => ({ version: BALANCE.version, adapter: 'local', seed: g.seed, location: g.char.location }),
+      init: () => ({ version: BALANCE.version, adapter: 'local', seed: g.seed, location: g.char.location, intro: { title: PREHISTORY.title, text: PREHISTORY.text } }),
       getPlayer: () => ({}),
       resetProgress: () => { g.reset(); return { location: g.char.location }; },
       getChunk: (p) => g.getChunk(p),

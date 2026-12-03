@@ -25,6 +25,7 @@ export function chunkObstacles(def) {
     const s = propSize(p);
     if (s) add(p.x, p.z, s[0], s[1]);
   }
+  for (const d of def.decor || []) if (d.type === 'hole') add(d.x, d.z, d.r * 2, d.r * 2);
   return out;
 }
 

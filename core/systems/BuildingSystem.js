@@ -1,5 +1,6 @@
 import { BUILDINGS } from '../../data/buildings.js';
 import { RUMORS } from '../../data/rumors.js';
+import { PREHISTORY, FAMILIES, familyById } from '../../data/lore.js';
 import { GameError } from '../errors.js';
 
 // Здания: что показать игроку внутри и что происходит при выборе действия.
@@ -17,13 +18,17 @@ export class BuildingSystem {
 
   view(id, c, message) {
     const b = this.def(id);
-    const v = { id, type: b.type, title: b.title, icon: b.icon, npc: b.npc, text: message || b.greeting, actions: [], info: [] };
+    const v = { id, type: b.type, title: b.title, icon: b.icon, npc: b.npc, about: b.about || null, text: message || b.greeting, actions: [], info: [] };
     if (b.type === 'bar') {
       for (const s of b.services) {
         const effect = s.healFull ? 'полное здоровье' : `+${s.heal} ❤`;
         v.actions.push({ id: s.id, label: `${s.icon} ${s.name} — ${s.price} 💰 (${effect})`, enabled: this.econ.canAfford(c, s.price) && c.hp < c.maxHp });
       }
       v.actions.push({ id: 'rumor', label: '👂 Послушать слухи', enabled: true });
+      if (b.lore) {
+        v.actions.push({ id: 'lore_history', label: '🔥 Что тут было? (предыстория)', enabled: true });
+        v.actions.push({ id: 'lore_families', label: '👥 Расспросить о Семьях', enabled: true });
+      }
       const q = this.quests.current(c);
       if (!q) v.info.push('📜 Бармен: «Пока работы нет. Заходи позже.»');
       else if (!c.quest.taken) v.actions.push({ id: 'quest_take', label: `📜 Работа: «${q.title}»`, enabled: true });
@@ -53,6 +58,17 @@ export class BuildingSystem {
         message = svc.healFull ? svc.reply : `${svc.reply} (+${healed} ❤)`;
       } else if (action === 'rumor') {
         message = this.rng.pick(RUMORS);
+      } else if (action === 'lore_history') {
+        message = PREHISTORY.text;
+      } else if (action === 'lore_families') {
+        message = '«Семей в Городе четыре, да ещё Полиция. О ком рассказать?»';
+        const v = this.view(id, c, message);
+        v.actions = FAMILIES.map(f => ({ id: 'lore_family', arg: f.id, label: `● ${f.name}`, color: f.color, enabled: true }));
+        return { view: v, events };
+      } else if (action === 'lore_family') {
+        const f = familyById(arg);
+        if (!f) throw new GameError('BAD_ACTION', 'Нет такой Семьи');
+        message = `${f.name}. ${f.text} (бонус: ${f.bonus})`;
       } else if (action === 'quest_take') {
         message = this.quests.take(c).text;
       } else if (action === 'quest_done') {
