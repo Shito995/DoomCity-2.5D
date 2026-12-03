@@ -142,7 +142,7 @@ export class CombatView {
   stepsTo(snapshot, i, j) {
     const p = snapshot.planPos, cx = i + 0.5, cy = j + 0.5, d = Math.hypot(cx - p.x, cy - p.y);
     if (d < 0.5) return null;
-    if (snapshot.units.some(u => !u.dead && u.kind === 'monster' && Math.hypot(u.x - cx, u.y - cy) < 0.5)) return null;
+    if (snapshot.units.some(u => !u.dead && u.kind === 'monster' && Math.hypot(u.x - cx, u.y - cy) < Math.max(0.5, snapshot.field.minSep || 0))) return null;
     const k = Math.max(1, Math.round(d)), n = Math.floor(snapshot.ap / Math.max(1, snapshot.moveCost || 1));
     return k <= n ? { k, angle: Math.atan2(cy - p.y, cx - p.x) * 180 / Math.PI } : null;
   }

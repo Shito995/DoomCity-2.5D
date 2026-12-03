@@ -53,6 +53,7 @@
 | Столица Семьи (`game.respawn`, city 0), квартал (`map.faction_owner`) | чанки кварталов, `_homeChunk` | ✅ |
 | ОД моба: max(10, 10 + ловкость) | `_mobUnit` | ✅ |
 | Поле боя 10×7, непрерывные координаты | `CombatEngine` (x, y дробные) | ✅ |
+| — (нет в оригинале) зазор между бойцами 0.7 | `BALANCE.combat.minSeparation`, `_separate` | ⚠ правило 2.5D; для Online добавить в `php_game` |
 | Ремонт (`RepairCalculator::normal`) | `BuildingSystem.repairCost` | ✅ сверено с PHP, `tests/parity010.test.js` |
 | Хранилище (`BankPlaceRules`, `bank_place_cost`) | `bank`, `bank_buy`: 10 + 2 за аренду, до 40 | ✅ |
 | Сумка (`Stage5Rules::BASE_BAG_CAPACITY`, `slot_add`, слот 1000) | `InventorySystem.bagCapacity/canFit/assertFit` | ✅ |

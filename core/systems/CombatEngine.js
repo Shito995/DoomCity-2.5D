@@ -55,6 +55,7 @@ export class CombatEngine {
       } else if (close) {
         u.x = Math.min(W, Math.max(0, p.x + U() * 3 - 3)); u.y = Math.min(H, Math.max(0, p.y + U() * 3 - 3));
       } else { u.x = U() * W; u.y = U() * H; }
+      this._spread(cb, u);
       cb.units.push(u);
     });
     char.battles = (char.battles || 0) + 1;
@@ -163,7 +164,7 @@ export class CombatEngine {
     const s = { x: p.x, y: p.y, used: 0, clip: char.clip, clipAmmo: char.clipAmmo, ammo: this.inv.ammoCount(char), drinks: this.inv.drinkCount(char), main: char.weapon, left: char.left, route: [{ x: p.x, y: p.y }] };
     for (const a of cb.plan) {
       s.used += a.ap;
-      if (a.type === 'move') { const n = this._moveTarget(cb, s, a, 1); s.x = n.x; s.y = n.y; s.route.push({ x: n.x, y: n.y }); }
+      if (a.type === 'move') { const n = this._stepFrom(cb, p.id, s, a, 1); s.x = n.x; s.y = n.y; s.route.push({ x: n.x, y: n.y }); }
       else if (a.type === 'attack' && a.hand === 'main') s.clip -= a.ammo || 0;
       else if (a.type === 'attack' && a.healing) s.drinks--;
       else if (a.type === 'reload') { const w = CATALOG[s.main] || CATALOG[FIST_ID]; const k = Math.min(this.inv.clipMax(w) - s.clip, s.ammo); s.clip += k; s.ammo -= k; }
@@ -188,7 +189,9 @@ export class CombatEngine {
     this._requirePlanning(cb);
     if (!Number.isFinite(+angle)) throw new GameError('BAD_MOVE', 'Не указано направление');
     const ap = this.F.quiet('actionCost', R.moveAp, this._bonus(char, 'b_move_od'));
-    return this._push(cb, char, { type: 'move', mode: 'free', angle: +angle, ap, label: 'Шаг' });
+    const act = { type: 'move', mode: 'free', angle: +angle, ap, label: 'Шаг' };
+    this._checkStep(cb, char, act);
+    return this._push(cb, char, act);
   }
   // [+] подойти к цели (ba=50) и [−] отойти (ba=51) — на 1 единицу поля.
   approach(cb, char, { targetId }) { return this._moveRel(cb, char, targetId, 'approach'); }
@@ -197,7 +200,9 @@ export class CombatEngine {
     this._requirePlanning(cb);
     const t = this._target(cb, targetId);
     const ap = this.F.quiet('actionCost', R.moveAp, this._bonus(char, 'b_move_od'));
-    return this._push(cb, char, { type: 'move', mode, targetId: t.id, ap, label: mode === 'approach' ? `Подойти к «${t.name}»` : `Отойти от «${t.name}»` });
+    const act = { type: 'move', mode, targetId: t.id, ap, label: mode === 'approach' ? `Подойти к «${t.name}»` : `Отойти от «${t.name}»` };
+    if (mode === 'approach') this._checkStep(cb, char, act);
+    return this._push(cb, char, act);
   }
 
   // Атака (ba=100/101): рукой hand ('main'|'left'), вариантом attackSlot (1|2), по цели.
@@ -443,10 +448,62 @@ export class CombatEngine {
     return { x: Math.min(W, Math.max(0, from.x + sign * k * dx)), y: Math.min(H, Math.max(0, from.y + sign * k * dy)) };
   }
 
+  // ---- не из оригинала: бойцы не встают в одну точку (BALANCE.combat.minSeparation, 0 — как в оригинале) ----
+  get _minSep() { return this.b.combat?.minSeparation || 0; }
+  _nearestGap(cb, id, x, y) {
+    let m = Infinity;
+    for (const o of cb.units) if (o.id !== id && o.hp > 0 && !o.dead && !o.escaped) m = Math.min(m, Math.hypot(o.x - x, o.y - y));
+    return m;
+  }
+  // Шаг from → to укорачивается до последней точки, где до всех живых бойцов не меньше minSep.
+  // Если стоять ближе уже приходится — разрешён только шаг, который увеличивает зазор. Случайности не тратятся.
+  // Шаг с учётом зазора: цель обхода — тварь (подход) или сама точка шага (свободный шаг); отход не обходит.
+  _stepFrom(cb, id, from, a, speed) {
+    const to = this._moveTarget(cb, from, a, speed);
+    const goal = a.mode === 'approach' ? this.unit(cb, a.targetId) : a.mode === 'retreat' ? null : to;
+    return this._separate(cb, id, from, to, goal);
+  }
+  _checkStep(cb, char, a) {
+    const s = this.planState(cb, char), n = this._stepFrom(cb, 'player', s, a, 1);
+    if (this._minSep && Math.hypot(n.x - s.x, n.y - s.y) < 0.05) throw new GameError('BLOCKED', 'Туда не пройти: место занято');
+  }
+  _separate(cb, id, from, to, goal = null) {
+    const sep = this._minSep;
+    if (!sep || this._nearestGap(cb, id, to.x, to.y) >= sep) return to;
+    // Путь занят другим бойцом — обход: тот же шаг под углом ±30…90°, ближе всего к цели (без случайностей).
+    if (goal) {
+      const len = Math.hypot(to.x - from.x, to.y - from.y), base = Math.atan2(to.y - from.y, to.x - from.x);
+      let best = null;
+      for (const d of [30, -30, 60, -60, 90, -90]) {
+        const a = base + d * Math.PI / 180;
+        const x = Math.min(W, Math.max(0, from.x + Math.cos(a) * len)), y = Math.min(H, Math.max(0, from.y + Math.sin(a) * len));
+        if (this._nearestGap(cb, id, x, y) < sep) continue;
+        const g = Math.hypot(goal.x - x, goal.y - y);
+        if (g < Math.hypot(goal.x - from.x, goal.y - from.y) - 0.05 && (!best || g < best.g)) best = { x, y, g };
+      }
+      if (best) return { x: best.x, y: best.y };
+    }
+    for (let k = 19; k >= 1; k--) {
+      const t = k / 20, x = from.x + (to.x - from.x) * t, y = from.y + (to.y - from.y) * t;
+      if (this._nearestGap(cb, id, x, y) >= sep) return { x, y };
+    }
+    return this._nearestGap(cb, id, to.x, to.y) > this._nearestGap(cb, id, from.x, from.y) + 1e-6 ? to : { x: from.x, y: from.y };
+  }
+  // Появление в бою: если точка занята, тварь сдвигается по кругу (без случайностей).
+  _spread(cb, u) {
+    const sep = this._minSep;
+    if (!sep || this._nearestGap(cb, u.id, u.x, u.y) >= sep) return;
+    const x0 = u.x, y0 = u.y;
+    for (let ring = 1; ring <= 6; ring++) for (let k = 0; k < 12; k++) {
+      const a = k * Math.PI / 6, x = Math.min(W, Math.max(0, x0 + Math.cos(a) * sep * ring)), y = Math.min(H, Math.max(0, y0 + Math.sin(a) * sep * ring));
+      if (this._nearestGap(cb, u.id, x, y) >= sep) { u.x = x; u.y = y; return; }
+    }
+  }
+
   _execMove(cb, u, a, events, meta) {
     if (a.mode === 'retreat') { a.sx = this.F.unit() < 0.5 ? -1 : 1; a.sy = this.F.unit() < 0.5 ? -1 : 1; }
     const speed = u.kind === 'monster' && this.F.unit() > R.mobDoubleStepChance ? 2 : 1;   // моб иногда делает двойной шаг
-    const from = { x: u.x, y: u.y }, to = this._moveTarget(cb, u, a, speed);
+    const from = { x: u.x, y: u.y }, to = this._stepFrom(cb, u.id, from, a, speed);
     u.x = to.x; u.y = to.y; u.lazyRounds = 0;
     events.push({ type: 'move', unitId: u.id, mode: a.mode, from: { x: r3(from.x), y: r3(from.y) }, to: { x: r3(u.x), y: r3(u.y) }, speed, ...meta });
   }
@@ -798,7 +855,7 @@ export class CombatEngine {
     return {
       id: cb.id, round: cb.round, phase: cb.phase, result: cb.result,
       secondsLeft: this.timeLeft(cb), roundSeconds: this.R.combat.roundSecondsPve,
-      field: { w: W, h: H, anchor }, ap: left, apUsed: s.used, maxAp: ap,
+      field: { w: W, h: H, anchor, minSep: this._minSep }, ap: left, apUsed: s.used, maxAp: ap,
       moveCost: this.F.quiet('actionCost', R.moveAp, bonus.b_move_od || 0),
       plan: cb.plan.map(a => ({ type: a.type, label: a.label, ap: a.ap })),
       planPos: { x: r3(s.x), y: r3(s.y) },

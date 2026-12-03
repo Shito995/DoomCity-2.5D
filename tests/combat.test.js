@@ -74,10 +74,10 @@ describe('Раунд: планирование ОД и порядок выпол
 
   it('удар: меткость → дальность → уворот → шанс → крит → урон → броня; расчёт в событии', () => {
     const { engine } = makeEngine(3);
-    const { cb, ce, char } = makeCombat(engine, [rat('a', 500)], { distance: 0.5 });
+    const { cb, ce, char } = makeCombat(engine, [rat('a', 500)], { distance: 0.7 });
     ce.attack(cb, char, { attackSlot: 1 });
     const ev = ce.endTurn(cb, char).events.find(e => e.type === 'attack' && e.attackerId === 'player');
-    expect(ev.calc).toMatchObject({ distance: 0.5, weaponRange: 1, range: 1.2, skillId: 1 });
+    expect(ev.calc).toMatchObject({ distance: 0.7, weaponRange: 1, range: 1.2, skillId: 1 });
     expect(ev.calc.max).toBeCloseTo(84, 3);                 // Нож «Крысорез» 70 × «Порезать» 1.2
     expect(ev.calc.armor).toEqual({ percent: 5, flat: 0 }); // броня крысы
     const traced = engine.F.takeTraces().map(t => t.formula);
@@ -236,5 +236,36 @@ describe('GameEngine: бой в мире', () => {
     g.finishCombat();
     expect(g.char.skills).toEqual(real.skills);
     expect(g.char.weapon).toBe(real.weapon);
+  });
+});
+
+describe('2.5D: бойцы не стоят в одной точке (BALANCE.combat.minSeparation, не из оригинала)', () => {
+  const minGap = (cb) => { let m = Infinity; const a = cb.units.filter(u => u.hp > 0 && !u.escaped);
+    for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) m = Math.min(m, Math.hypot(a[i].x - a[j].x, a[i].y - a[j].y)); return m; };
+
+  it('при появлении вплотную, при подходе тварей и шагах игрока зазор не меньше minSeparation', () => {
+    const sep = BALANCE.combat.minSeparation;
+    expect(sep).toBeGreaterThan(0);
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const { engine } = makeEngine(seed);
+      engine.char.skills[1] = 0; engine.chars.recalc(engine.char);          // уровень < 5 — твари появляются вплотную (com_battle.pm:838)
+      const { cb, ce, char } = makeCombat(engine, [rat('a', 9999), rat('b', 9999), rat('c', 9999), rat('d', 9999), rat('e', 9999)], { distance: null });
+      expect(minGap(cb)).toBeGreaterThanOrEqual(sep - 1e-9);
+      for (let r = 0; r < 6 && !cb.result; r++) {
+        const t = cb.units.find(u => u.kind === 'monster' && u.hp > 0);
+        try { ce.approach(cb, char, { targetId: t.id }); ce.approach(cb, char, { targetId: t.id }); } catch { /* ОД */ }
+        ce.endTurn(cb, char);
+        ce.player(cb).hp = ce.player(cb).maxHp;
+        expect(minGap(cb)).toBeGreaterThanOrEqual(sep - 1e-9);
+      }
+    }
+  });
+
+  it('план «после шагов» тоже не ставит игрока на тварь', () => {
+    const { engine } = makeEngine(2);
+    const { cb, ce, char } = makeCombat(engine, [rat('a')], { distance: 1.5 });
+    ce.approach(cb, char, { targetId: 'a' }); ce.approach(cb, char, { targetId: 'a' });
+    const s = ce.view(cb, char), a = cb.units.find(u => u.id === 'a');
+    expect(Math.hypot(s.planPos.x - a.x, s.planPos.y - a.y)).toBeGreaterThanOrEqual(BALANCE.combat.minSeparation - 1e-9);
   });
 });
