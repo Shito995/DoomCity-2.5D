@@ -7,8 +7,7 @@ export const BALANCE = {
     fieldScale: 1.4      // 1 единица поля боя 10×7 = 1.4 единицы мира (только привязка поля к карте; на правила не влияет)
   },
   monsters: {
-    perCell: TEST_WORLD.perCell,          // ⚠ тест — см. data/test/params.js
-    respawnMs: TEST_WORLD.respawnMs,      // ⚠ тест
+    perCell: TEST_WORLD.perCell,          // отображение: сколько тварей показывать на клетке одновременно
     aggroRadius: 7.5,                     // косметика клиента: с какого расстояния тварь бежит к бойцу
     combatTriggerRadius: 4.5              // с какого расстояния клиент запрашивает начало боя
   }

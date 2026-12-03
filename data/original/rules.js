@@ -67,6 +67,42 @@ export const RULES = {
     src: 'game.quest_list / quest_turn / quest_turn_type; обучение — quest 101 «Обучение-Детсад» (у последних регистраций в game.user_quest)',
     tutorialQuestId: 101
   },
+  perks: {
+    src: 'quest 101 шаг 18 (info_text0): «ты получаешь по 1 очку за каждый свой уровень… для изучения требуется иметь 10 свободных очков умений, соответствовать требованиям и заплатить»; perk_need, perk_building',
+    pointsPerLevel: 1,
+    learnPoints: 10
+  },
+  inventory: {
+    src: 'шаблоны main/item_list.tmpl, item_info.tmpl, loc_item_list.tmpl (tmpl_text); php_game Stage5Rules (BASE_BAG_CAPACITY), EquipmentCalculator (5 + slot_add сумки); CombatService::claimDrops — без места вещь теряется',
+    bagBase: 5,          // мест в сумке без сумки (стопка = 1 место, вещь = 1 место)
+    bagSlot: 1000
+  },
+  bank: {
+    src: 'php_game BankPlaceRules: code.pm:238-240 (10 мест, +2 за аренду), bank_place_cost 0..39 → 40 аренд',
+    defaultSize: 10, slotsPerPurchase: 2, maxPurchases: 40
+  },
+  repair: {
+    src: 'php_game RepairCalculator::normal + Stage6Rules (REPAIR_MULTIPLIER 1.2, скидка за рейтинг с 1000)',
+    multiplier: 1.2, craftedLevel: 0.05, rareDivisor: 25001,
+    ratingDiscountFrom: 1000, ratingDiscountCoefficient: 0.05, ratingDiscountPower: 0.8, ratingDiscountMinimum: 0.5
+  },
+  population: {
+    src: 'com_mob.pm::mob_attack_FULL (2779-2912), php_game MobPopulationCalculator: старт 30, +max/120 каждые 10 с, < 10 — «пустая» группа 5; число мобов int((min + rand·(max−min))·(1 + ур./5)), больше лимита типа — 0',
+    initialMobs: 30, emptyThreshold: 10, emptyGroupId: 5, tickSeconds: 10, regenDivisor: 120
+  },
+  mobForce: {
+    src: 'com_mob.pm::mob_load (90-100) — «озлобление» (mob_force)',
+    weaponSkill: 30, skill8: 20, stat4: 20, stat3: 50, stat2: 20, armor: 5, armorCap: 95, armorFlat: 2.5, armorFlatCap: 90
+  },
+  labyrinth: {
+    src: 'com_building_ruin.pm:98-178, 285-299, 314-462; php_game LabyrinthLayout, LabyrinthEnterRequest/TurnRequest',
+    prizeLevelMargin: 5, enterGroupLevel: 1, enterMaxPerType: 100, bossMaxPerType: 100, descInfoBase: 900000
+  },
+  fishing: {
+    src: 'com_building_fish.pm; php_game BuildingService::fishing*, FishingCalculator, AppliedSkillMultiplierCalculator',
+    skill: 18, rodSlot: 310, sessionSeconds: 300, maxSkill: 120,
+    appliedSkills: [9, 10, 11, 12, 14, 15, 16, 17, 18], appliedRank: [1.0, 0.8, 0.65, 0.55, 0.45, 0.35, 0.30, 0.25, 0.20, 0.15]
+  },
   buildings: {
     src: 'game.tmpl_text: auct.not_enough_level «Аукцион доступен персонажам с 10 уровня», portal.low_level «Пока Вы не достигните 2-го уровня…»',
     auctionMinLevel: 10,

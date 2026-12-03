@@ -95,7 +95,7 @@ describe('Монстры в открытом мире', () => {
     const before = g.monstersIn(54, -3).length;
     for (const id of group) { const x = g.monsters.get(id); x.dead = true; x.diedAt = clock.t; }
     g.combat = null;
-    clock.t += g.b.monsters.respawnMs + 1;
+    clock.t += 30 * 1000;
     g.tick();
     expect(g.monstersIn(54, -3).length).toBeGreaterThanOrEqual(Math.min(before, g.b.monsters.perCell));
   });

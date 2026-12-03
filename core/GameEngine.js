@@ -8,6 +8,9 @@ import { FormulaEngine } from './formulas/FormulaEngine.js';
 import { InventorySystem } from './systems/InventorySystem.js';
 import { EconomySystem } from './systems/EconomySystem.js';
 import { QuestSystem } from './systems/QuestSystem.js';
+import { PerkSystem } from './systems/PerkSystem.js';
+import { RuinSystem } from './systems/RuinSystem.js';
+import { FishingSystem } from './systems/FishingSystem.js';
 import { CharacterSystem, createCharacter } from './systems/CharacterSystem.js';
 import { BuildingSystem } from './systems/BuildingSystem.js';
 import { CombatEngine } from './systems/CombatEngine.js';
@@ -32,7 +35,12 @@ export class GameEngine {
     this.chars = new CharacterSystem({ formulas: this.F, inventory: this.inv, quests: this.quests, now });
     this.econ = new EconomySystem({ inventory: this.inv, formulas: this.F });
     this.quests.attach({ characters: this.chars, inventory: this.inv });
-    this.buildings = new BuildingSystem({ formulas: this.F, characters: this.chars, economy: this.econ, inventory: this.inv, quests: this.quests, rng: this.rng, now });
+    this.perks = new PerkSystem({ characters: this.chars, economy: this.econ });
+    this.ruins = new RuinSystem({ rng: this.rng, inventory: this.inv, formulas: this.F });
+    this.fishing = new FishingSystem({ rng: this.rng, inventory: this.inv, characters: this.chars, formulas: this.F, now });
+    this.locItems = {};   // вещи на земле по клеткам (game.loc_item): { 'x:y': [{ uid, itemId, n, state, at }] }
+    this.lseq = 0;
+    this.buildings = new BuildingSystem({ formulas: this.F, characters: this.chars, economy: this.econ, inventory: this.inv, quests: this.quests, perks: this.perks, ruins: this.ruins, fishing: this.fishing, rng: this.rng, now });
     this.combatEngine = new CombatEngine({ formulas: this.F, characters: this.chars, inventory: this.inv, quests: this.quests, balance, rules: RULES, now });
     this.collision = new WorldCollision((cx, cy) => this.chunks[chunkKey(cx, cy)] || null);
     this.char = this._newChar();
@@ -63,12 +71,13 @@ export class GameEngine {
   }
 
   // ---------- сохранение ----------
-  save() { return { version: SAVE_VERSION, char: structuredClone(this._realChar || this.char) }; }
+  save() { return { version: SAVE_VERSION, char: structuredClone(this._realChar || this.char), world: { locItems: this.locItems, lseq: this.lseq } }; }
   // Сохранения версий 1–2 (тестовые правила) несовместимы с правилами оригинала — начинаем заново.
   load(data) {
     if (!data || ![4, SAVE_VERSION].includes(data.version) || !data.char) return false;
     const fresh = this._newChar();
     this.char = Object.assign(fresh, data.char, { skills: { ...fresh.skills, ...(data.char.skills || {}) } });
+    if (data.world?.locItems) { this.locItems = data.world.locItems; this.lseq = data.world.lseq || 0; }
     if (data.version === 4) { delete this.char.quest; this.char.quests = fresh.quests; this.char.questsDone = fresh.questsDone; }
     if (!this.chunks[chunkKey(this.char.location.cx, this.char.location.cy)]) this.char.location = this._startLocation();
     this.chars.recalc(this.char);
@@ -80,11 +89,27 @@ export class GameEngine {
   }
 
   // ---------- монстры (боты) ----------
-  // Популяция клетки (game.map.pop_id → game.mob_pop → game.mob_group): группа выбирается по весу,
-  // число тварей каждого вида — от num_min до num_max. Сколько групп держать на клетке — ⚠ тест.
+  // Население клетки — как в оригинале (com_mob.pm::mob_attack_FULL, php_game MobPopulationCalculator):
+  // у клетки счётчик тварей (старт 30), он восстанавливается на max_mob/120 каждые 10 с и тратится на появившихся;
+  // меньше 10 — нападает «пустая» группа 5. Группа выбирается по весам популяции, число каждого вида —
+  // int(min + rand·(max − min)). В 3D группы видны заранее: сколько одновременно показывать на клетке —
+  // параметр отображения (data/test/params.js), не правило.
+  _popState(def) {
+    const P = RULES.population;
+    this.pop ||= {};
+    return (this.pop[def.cell] ||= { n: P.initialMobs, at: this.now() });
+  }
+  _regenPop(def) {
+    const P = RULES.population, st = this._popState(def), pop = MOB_POPS[def.spawns.popId];
+    const max = Math.max(...(pop?.groups || [{ maxMob: 0 }]).map(g => g.maxMob || 0)) || 0;
+    const dt = (this.now() - st.at) / 1000;
+    if (dt >= P.tickSeconds && max > 0) { st.n = Math.min(max, st.n + (dt / P.tickSeconds) * max / P.regenDivisor); st.at = this.now(); }
+    return st;
+  }
+
   _populate(def) {
     if (!def.spawns) return;
-    for (let k = 0; k < 20 && this._aliveIn(def) < this.b.monsters.perCell; k++) this._spawnGroup(def);
+    for (let k = 0; k < 20 && this._aliveIn(def) < this.b.monsters.perCell; k++) if (!this._spawnGroup(def).length) break;
   }
 
   _aliveIn(def) { let n = 0; for (const m of this.monsters.values()) if (!m.dead && m.cx === def.cx && m.cy === def.cy) n++; return n; }
@@ -94,47 +119,51 @@ export class GameEngine {
     if (!pop?.groups.length) return null;
     const total = pop.groups.reduce((a, g) => a + g.weight, 0);
     let r = this.rng.next() * total;
-    for (const g of pop.groups) { r -= g.weight; if (r <= 0) return MOB_GROUPS[g.groupId]; }
+    for (const g of pop.groups) { r -= g.weight; if (r < 0) return MOB_GROUPS[g.groupId]; }
     return MOB_GROUPS[pop.groups.at(-1).groupId];
   }
 
   _spawnGroup(def) {
-    const s = def.spawns, group = this._pickGroup(s.popId);
+    const s = def.spawns, st = this._regenPop(def), P = RULES.population;
+    const empty = st.n < P.emptyThreshold;
+    const group = empty ? MOB_GROUPS[P.emptyGroupId] : this._pickGroup(s.popId);
     if (!group) return [];
+    const types = RuinSystem.groupMembers(group, 0, 100, () => this.rng.next());
+    if (!types.length) return [];
     for (let t = 0; t < 60; t++) {
       const lx = this.rng.range(s.rect.x0, s.rect.x1), lz = this.rng.range(s.rect.z0, s.rect.z1);
       const c = localToWorld(def.cx, def.cy, lx, lz);
       if (this.collision.isBlocked(c.x, c.z, 1.5)) continue;
       const out = [];
       const gseq = ++this.gseq;
-      for (const mem of group.members) {
-        const n = this.rng.int(mem.min, mem.max);
-        for (let k = 0; k < n; k++) {
-          let p = null;
-          for (let q = 0; q < 12 && !p; q++) {
-            const x = c.x + this.rng.range(-2.5, 2.5), z = c.z + this.rng.range(-2.5, 2.5);
-            if (!this.collision.isBlocked(x, z, 0.8)) p = { x, z };
-          }
-          if (!p || !MONSTERS[mem.mobId]) continue;
-          const id = 'm' + (++this.mseq);
-          const m = { id, type: mem.mobId, groupId: group.groupId, gseq, cx: def.cx, cy: def.cy, x: +p.x.toFixed(2), z: +p.z.toFixed(2), hp: MONSTERS[mem.mobId].hp, dead: false, diedAt: 0 };
-          this.monsters.set(id, m);
-          out.push(m);
+      for (const type of types) {
+        let p = null;
+        for (let q = 0; q < 12 && !p; q++) {
+          const x = c.x + this.rng.range(-2.5, 2.5), z = c.z + this.rng.range(-2.5, 2.5);
+          if (!this.collision.isBlocked(x, z, 0.8)) p = { x, z };
         }
+        if (!p) continue;
+        const id = 'm' + (++this.mseq);
+        const m = { id, type, groupId: group.groupId, gseq, cx: def.cx, cy: def.cy, x: +p.x.toFixed(2), z: +p.z.toFixed(2), hp: MONSTERS[type].hp, dead: false, diedAt: 0, empty };
+        this.monsters.set(id, m);
+        out.push(m);
       }
+      if (!empty) st.n -= out.length;   // «пустая» группа население не тратит
       if (out.length) return out;
     }
     return [];
   }
 
-  // Возрождение тварей по времени. Вызывается адаптером перед каждым запросом.
+  // Убитые убираются, клетки досыпаются из восстановившегося населения. Вызывается адаптером перед каждым запросом.
   tick() {
-    const t = this.now(), touched = new Set();
+    const touched = new Set();
     for (const m of [...this.monsters.values()]) {
-      if (m.dead && t - m.diedAt >= this.b.monsters.respawnMs && !this._inCombat(m.id)) {
-        this.monsters.delete(m.id);
-        touched.add(chunkKey(m.cx, m.cy));
-      }
+      if (m.dead && !this._inCombat(m.id)) { this.monsters.delete(m.id); touched.add(chunkKey(m.cx, m.cy)); }
+    }
+    const t = this.now();
+    if (!this._lastFill || t - this._lastFill >= RULES.population.tickSeconds * 1000) {
+      this._lastFill = t;
+      for (const def of Object.values(this.chunks)) if (def.spawns && this._aliveIn(def) < this.b.monsters.perCell) touched.add(chunkKey(def.cx, def.cy));
     }
     for (const k of touched) this._populate(this.chunks[k]);
   }
@@ -201,13 +230,53 @@ export class GameEngine {
 
   _startBuildingCombat(req, bId) {
     const b = BUILDINGS[bId], at = this._doorLocation(b);
-    const list = req.mobs.map((m, i) => ({ id: 'r' + (i + 1), type: m.type, hp: MONSTERS[m.type].hp }));
+    const list = req.mobs.map((m, i) => ({ id: 'r' + (i + 1), type: m.type, hp: MONSTERS[m.type].hp, force: m.force || 0 }));
     const { combat, events } = this.combatEngine.create({ char: this.char, monsters: list, anchor: { x: at.x, z: at.z } });
     combat.cell = `${b.x}:${b.y}`;
     combat.ruin = { bId, maxLevel: Math.max(...list.map(m => MONSTERS[m.type].lvl)) };
     this.combat = combat;
     return { combat: this.combatEngine.view(combat, this.char), events };
   }
+
+  // ---------- инвентарь (item_list.tmpl, item_info2.tmpl, loc_item_list.tmpl) ----------
+  _cell() { const l = this.char.location; return `${l.cx}:${-l.cy}`; }
+  _noFight() { if (this.combat && !this.combat.result) throw new GameError('IN_COMBAT', 'В бою — только через панель боя'); }
+  getInventory() {
+    const c = this.char, d = this.chars.derived(c), w = this.inv.weaponOf(c);
+    return { inventory: {
+      slots: this.inv.slotsView(c),
+      bag: this.inv.bagList(c).map(({ item, n, state }) => ({ id: item.id, name: item.name, kind: item.kind, n, state: item.heap ? null : state ?? null, max: item.durability || null,
+        weight: +((item.weight || 0) * n).toFixed(2), canEquip: item.kind === 'armor' || (RULES.combat.handSlots.includes(item.slot) && item.attacks.length > 0), hands: RULES.combat.handSlots.includes(item.slot) })),
+      weight: d.weight, maxWeight: d.maxWeight, overweight: d.weight > d.maxWeight, armor: d.armorBase, money: c.money,
+      bagUsed: this.inv.bagUsed(c), bagCapacity: this.inv.bagCapacity(c),
+      weapon: { id: w.id, clip: c.clip, clipMax: this.inv.clipMax(w), ammo: this.inv.ammoCount(c, w), clipAmmo: c.clipAmmo ? CATALOG[c.clipAmmo]?.name : null },
+      ground: (this.locItems[this._cell()] || []).map(x => ({ uid: x.uid, id: x.itemId, name: CATALOG[x.itemId]?.name, n: x.n }))
+    } };
+  }
+  itemInfo({ itemId, state = null }) { return { item: this.inv.card(this.char, Number(itemId), state) }; }
+  unequipItem({ slot }) { this._noFight(); this.inv.unequip(this.char, slot); this.chars.recalc(this.char); return { ...this.getInventory(), events: this.quests.check(this.char, {}) }; }
+  loadWeapon() { this._noFight(); const r = this.inv.reload(this.char); if (!r.loaded) throw new GameError('NO_AMMO', 'Нет подходящих патронов'); return this.getInventory(); }
+  unloadWeapon() { this._noFight(); if (!this.inv.unload(this.char)) throw new GameError('EMPTY_CLIP', 'Оружие не заряжено'); return this.getInventory(); }
+  discardItem({ itemId, n = 1 }) {
+    this._noFight();
+    const d = this.inv.discard(this.char, Number(itemId), n);
+    (this.locItems[this._cell()] ||= []).push({ uid: 'g' + (++this.lseq), ...d, at: this.now() });
+    this.chars.recalc(this.char);
+    return this.getInventory();
+  }
+  pickUpItem({ uid }) {
+    this._noFight();
+    const list = this.locItems[this._cell()] || [], i = list.findIndex(x => x.uid === uid);
+    if (i < 0) throw new GameError('NO_ITEM', 'Не удалось поднять предмет');
+    this.inv.assertFit(this.char, list[i].itemId, list[i].n);   // loc_item_list: «Не удалось поднять предмет», если места нет
+    const [x] = list.splice(i, 1);
+    this.inv.addToBag(this.char, x.itemId, x.n, x.state);
+    this.chars.recalc(this.char);
+    return { ...this.getInventory(), events: this.quests.check(this.char, {}) };
+  }
+
+  // ---------- умения ----------
+  getPerks() { return this.perks.list(this.char); }
 
   // ---------- задания ----------
   getQuests() { return { quests: this.quests.journal(this.char), done: Object.keys(this.char.questsDone || {}).length }; }
@@ -243,7 +312,7 @@ export class GameEngine {
 
   // Экран выбора Семьи блокирующий (в оригинале у join_faction.tmpl нет ни меню, ни ссылок):
   // пока новичок 15 уровня не выбрал Семью, разрешены только эти действия.
-  static FACTION_GATE_ALLOWED = new Set(['init', 'getPlayer', 'getQuests', 'getChunk', 'getChunkMonsters', 'getCharacterSheet', 'getFactionStatus', 'chooseFaction', 'resetProgress',
+  static FACTION_GATE_ALLOWED = new Set(['init', 'getPlayer', 'getQuests', 'getInventory', 'itemInfo', 'getPerks', 'getChunk', 'getChunkMonsters', 'getCharacterSheet', 'getFactionStatus', 'chooseFaction', 'resetProgress',
     'getCombat', 'finishCombat', 'combatSelectTarget', 'combatMove', 'combatAttack', 'combatApproach', 'combatRetreat', 'combatCancelLast',
     'combatRandomTarget', 'combatReload', 'combatUseMedkit', 'combatWait', 'combatEndTurn', 'combatFlee', 'debugAddSkill']);
   gate(method) {
@@ -260,6 +329,9 @@ export class GameEngine {
   // Надеть вещь из рюкзака (вне боя).
   equipItem({ itemId }) {
     if (this.combat && !this.combat.result) throw new GameError('IN_COMBAT', 'В бою переодеваться некогда');
+    const it = CATALOG[itemId];
+    if (it && it.factionId > 0 && it.factionId !== this.char.factionId) throw new GameError('WRONG_FACTION', 'Вещь другой Семьи');
+    if (it && it.sexId && it.sexId !== this.char.sexId) throw new GameError('WRONG_SEX', 'Пол не подходит...');
     this.inv.equipFromBag(this.char, Number(itemId));
     this.chars.recalc(this.char);
     return { player: this.getPlayer(), events: this.quests.check(this.char, {}) };   // шаг 13 «надеть вещь»
@@ -339,6 +411,7 @@ export class GameEngine {
     cb.resolved = true;
     if (cb.lab) return;
     if (cb.ruin) events.push(...this.buildings.ruinAfterFight(this.char, cb.result, cb.ruin.maxLevel));
+    if (cb.result === 'lose') this.char.defeats = (this.char.defeats || 0) + 1;
     const ce = this.combatEngine;
     for (const u of cb.units) {
       if (u.kind !== 'monster') continue;

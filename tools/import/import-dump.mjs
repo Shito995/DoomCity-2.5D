@@ -21,7 +21,8 @@ export const CONTENT_TABLES = [
 ];
 
 // Экраны построек оригинала, тексты которых (game.tmpl_text → info_text0) нужны клиенту.
-const UI_TEMPLATES = ['hospital', 'training', 'ruin', 'portal', 'workshop', 'table', 'altar', 'fish', 'mercenary', 'auct', 'cityhall', 'quest_building', 'lombard', 'shop', 'casino'];
+const UI_TEMPLATES = ['hospital', 'training', 'ruin', 'portal', 'workshop', 'table', 'altar', 'fish', 'mercenary', 'auct', 'cityhall', 'quest_building', 'lombard', 'shop', 'casino',
+  'perk_building', 'perk_info', 'perk_forget', 'item_list', 'item_info', 'item_info2', 'loc_item_list', 'stat_and_skill'];
 
 const num = (v) => v === null || v === '' ? null : (Number.isFinite(+v) ? +v : v);
 const n0 = (v) => num(v) ?? 0;
@@ -48,7 +49,7 @@ export function buildContent(t) {
 
   out.items = Object.fromEntries((t.item || []).map(i => [i.item_id, {
     itemId: n0(i.item_id), infoId: num(i.info_id), name: i.item_name, ...T(i.info_id, true),
-    slot: n0(i.slot_id), itemType: n0(i.item_type), dam: n0(i.dam), def: n0(i.def), weight: n0(i.weight), cost: n0(i.cost),
+    slot: n0(i.slot_id), slotAdd: n0(i.slot_add), itemType: n0(i.item_type), dam: n0(i.dam), def: n0(i.def), weight: n0(i.weight), cost: n0(i.cost),
     durability: n0(i.count_use), minLevel: n0(i.min_level), skill: n0(i.skill_id), range: n0(i.range),
     needAmmoType: n0(i.need_ammo_type), needAmmoNum: n0(i.need_ammo_num), ammoType: n0(i.ammo_type), heap: n0(i.heap),
     attacks: [n0(i.attack_1_type), n0(i.attack_2_type)].filter(Boolean),
@@ -95,12 +96,14 @@ export function buildContent(t) {
   for (const b of t.bonus || []) {
     const v = {};
     for (const [k, x] of Object.entries(b)) if (k.startsWith('b_') && x !== null && +x !== 0) v[k] = +x;
-    out.bonuses[b.bonus_id] = { bonusId: n0(b.bonus_id), factionId: n0(b.faction_id), rating: n0(b.rating), infoId: num(b.info_id), values: v };
+    out.bonuses[b.bonus_id] = { bonusId: n0(b.bonus_id), factionId: n0(b.faction_id), rating: n0(b.rating), infoId: num(b.info_id), name: name(b.info_id), values: v };
   }
   out.perks = Object.fromEntries((t.perk || []).map(p => [p.perk_id, { perkId: n0(p.perk_id), infoId: num(p.info_id), ...T(p.info_id), slotNeed: n0(p.slot_need), skillNeed: n0(p.skill_need),
     armorNeed: n0(p.armor_need), healthNeed: n0(p.health_p_need), rounds: n0(p.rounds), bonusId: n0(p.bonus_id), active: n0(p.is_active), branchId: n0(p.branch_id), coolDown: n0(p.cool_down) }]));
   for (const p of t.perk_need || []) if (out.perks[p.perk_id]) out.perks[p.perk_id].need = {
     level: n0(p.level), factionId: n0(p.faction_id), sexId: n0(p.sex_id), perkIdNeed: n0(p.perk_id_need), perkPoints: n0(p.perk_p),
+    rating: n0(p.rating_resp), coin: n0(p.coin), coinGold: n0(p.coin_gold), coinQuest: n0(p.coin_quest),
+    battles: n0(p.battle_count), victories: n0(p.victory_count), defeats: n0(p.defeat_count),
     skills: Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16].map(k => [k, n0(p['skill_' + k])]).filter(([, v]) => v)),
     stats: Object.fromEntries([1, 2, 3, 4].map(k => [k, n0(p['stat_' + k])]).filter(([, v]) => v)) };
   out.quests = Object.fromEntries((t.quest_list || []).map(q => [q.quest_id, { questId: n0(q.quest_id), infoId: num(q.info_id), ...T(q.info_id), comment: q.comment, level: n0(q.level), levelMax: n0(q.level_max), factionId: n0(q.faction_id), status: n0(q.status), auto: n0(q.auto) }]));
@@ -120,8 +123,10 @@ export function buildContent(t) {
   out.ruins = Object.fromEntries((t.building_ruin || []).map(r => [r.b_id, { bId: n0(r.b_id), popId: n0(r.pop_id), maxMobCount: n0(r.max_mob_count), roomDescId: n0(r.room_desc_id),
     turnsDescId: n0(r.turns_desc_id), maxTurns: n0(r.max_turns_count), minTurns: n0(r.min_turns_count), leveled: n0(r.leveled_flag), bossId: n0(r.boss_id), maxRuinLevel: n0(r.max_ruin_lvl),
     exitDescId: n0(r.exit_desc_id), bossLevel: n0(r.boss_lvl) }]));
+  // Описания руин в порядке строк дампа (в оригинале запрос без ORDER BY): номер текста = 900000 + 100·desc_id + num
+  // (php_game, миграция 085). Строка num = 0 — заголовок группы, в списки выбора не входит.
   out.ruinDesc = {};
-  for (const d of t.ruin_desc || []) (out.ruinDesc[d.desc_id] ||= [])[n0(d.num)] = d.comment;
+  for (const d of t.ruin_desc || []) if (n0(d.num) > 0) (out.ruinDesc[d.desc_id] ||= []).push({ infoId: 900000 + 100 * n0(d.desc_id) + n0(d.num), text: d.comment });
   out.ruinDrops = {};
   for (const d of t.ruin_drop_item || []) (out.ruinDrops[d.b_id] ||= []).push({ itemId: n0(d.item_id), p: n0(d.p), min: n0(d.min_c), max: n0(d.max_c) });
   out.fishing = Object.fromEntries((t.building_fishing || []).map(f => [f.b_id, { bId: n0(f.b_id), level: n0(f.level), mobId: n0(f.mob_id), activity: n0(f.activity), size: n0(f.size), relief: n0(f.relief), position: n0(f.position), feed: n0(f.feed) }]));
@@ -131,7 +136,7 @@ export function buildContent(t) {
   out.bankPlaceCost = (t.bank_place_cost || []).map(r => ({ place: n0(r.bpa), coin: n0(r.coin), gold: n0(r.coin_gold) })).sort((a, b) => a.place - b.place);
   out.uiTexts = {};
   for (const r of t.tmpl_text || []) {
-    const f = r.filename.split('/'); const tmpl = f[f.length - 2] === 'building' || f.length < 3 ? f.at(-1).replace('.tmpl', '') : f.at(-2);
+    const tmpl = r.filename.split('/').at(-1).replace('.tmpl', '');   // ключ — имя шаблона (hospital, item_info2, perk_building…)
     if (!UI_TEMPLATES.includes(tmpl) || !texts[r.info_id]) continue;
     (out.uiTexts[tmpl] ||= {})[r.var_name] = texts[r.info_id].m1 || texts[r.info_id].m2;
   }
@@ -186,7 +191,8 @@ export function buildGameSubset(content, starts = ['53:2']) {
   const buildings = Object.fromEntries(Object.values(content.buildings).filter(b => cells.has(`${b.x}:${b.y}`)).map(b => [b.bId, b]));
   const shopItems = Object.fromEntries(Object.keys(buildings).filter(id => content.shopItems[id]).map(id => [id, content.shopItems[id]]));
   const ruins = Object.fromEntries(Object.keys(buildings).filter(b => content.ruins?.[b] && buildings[b].type === 8).map(b => [b, content.ruins[b]]));
-  const pops = new Set([...Object.values(map).filter(m => m.walkable && m.popId).map(m => String(m.popId)), ...Object.values(ruins).map(r => String(r.popId))]);
+  // в многоуровневой руине boss_id — номер ПОПУЛЯЦИИ босса (php_game: boss_population_id, com_building_ruin.pm:451)
+  const pops = new Set([...Object.values(map).filter(m => m.walkable && m.popId).map(m => String(m.popId)), ...Object.values(ruins).flatMap(r => [String(r.popId), ...(r.bossId ? [String(r.bossId)] : [])])]);
   const mobPops = Object.fromEntries([...pops].filter(p => content.mobPops[p]).map(p => [p, content.mobPops[p]]));
   const groups = new Set(Object.values(mobPops).flatMap(p => p.groups.map(g => String(g.groupId))));
   const mobGroups = Object.fromEntries([...groups].filter(g => content.mobGroups[g]).map(g => [g, content.mobGroups[g]]));
@@ -213,8 +219,10 @@ export function buildGameSubset(content, starts = ['53:2']) {
   }));
   const questSteps = Object.values(quests).flatMap(q => Object.values(q.steps || {}));
   const mobIds = new Set([...Object.values(mobGroups).flatMap(g => g.members.map(m => String(m.mobId))),
-    ...Object.values(ruins).map(r => r.bossId).filter(Boolean).map(String),
     ...questSteps.filter(s => [15, 26, 27].includes(s.type)).map(s => String(s.tt[0]))].filter(id => content.mobs[id]));
+  // рыба мест рыбалки (game.building_fishing.mob_id) — тоже «мобы» с добычей
+  const fishing = Object.fromEntries(Object.keys(buildings).filter(b => content.fishing?.[b]).map(b => [b, content.fishing[b]]));
+  for (const f of Object.values(fishing)) if (content.mobs[f.mobId]) mobIds.add(String(f.mobId));
   const mobs = Object.fromEntries([...mobIds].map(id => [id, content.mobs[id]]));
   const mobDrops = Object.fromEntries([...mobIds].filter(id => content.mobDrops[id]).map(id => [id, content.mobDrops[id]]));
   const questItems = questSteps.filter(s => [2, 3, 5, 6, 7, 105, 1002].includes(s.type)).map(s => s.tt[0]);
@@ -229,14 +237,16 @@ export function buildGameSubset(content, starts = ['53:2']) {
   const questBuildings = Object.fromEntries(Object.keys(buildings).filter(b => content.questBuildings[b]).map(b => [b, content.questBuildings[b]]));
   const { source, importedAt, slots, skills, stats, itemTypes, ammoTypes, buildingTypes, factions, respawn, startItems, regParams, levelDelta } = content;
   const needBonus = new Set([...Object.values(items).flatMap(i => [i.bonusDef, i.bonusRating, i.bonusAd]), ...Object.values(content.perks || {}).map(p => p.bonusId)].filter(Boolean).map(String));
-  const bonuses = Object.fromEntries(Object.values(content.bonuses || {}).filter(b => (b.factionId >= 1 && b.factionId <= 5) || needBonus.has(String(b.bonusId))).map(b => [b.bonusId, b]));
+  // Бонусы Семей: game.bonus с faction_id, не привязанные к вещам и перкам — «Бонус семьи …» (рейтинг 0),
+  // «Бонус … Рейт» (с рейтинга 500), «Бонус новичков» (Семья 10). Плюс бонусы вещей и перков из набора.
+  const bonuses = Object.fromEntries(Object.values(content.bonuses || {}).filter(b => b.factionId > 0 || needBonus.has(String(b.bonusId))).map(b => [b.bonusId, b]));
   const perks = content.perks || {};
   return { source, importedAt, zone: { starts, capitals, cells: [...cells].sort(), edge: [...edge].sort() }, bonuses, perks,
     slots, skills, stats, itemTypes, ammoTypes, buildingTypes, factions, respawn, startItems, regParams, levelDelta,
     map, buildings, shopItems, mobPops, mobGroups, mobs, mobDrops, items, attackTypes, quests, questBuildings,
     questTexts, questTurnTypes: content.questTurnTypes, questRegular: content.questRegular, ruins, ruinDrops,
-    ruinDesc: content.ruinDesc, fishing: Object.fromEntries(Object.keys(buildings).filter(b => content.fishing?.[b]).map(b => [b, content.fishing[b]])),
-    portals: (content.portals || []).filter(p => buildings[p.from] && buildings[p.to]), perkBuildings: Object.fromEntries(Object.keys(buildings).filter(b => content.perkBuildings?.[b]).map(b => [b, content.perkBuildings[b]])),
+    ruinDesc: content.ruinDesc, fishing,
+    portals: (content.portals || []).filter(p => buildings[p.from] && buildings[p.to]), perkBuildings: Object.fromEntries(Object.entries(content.perkBuildings || {}).map(([b, list]) => [b, { name: content.buildings[b]?.name || null, cell: content.buildings[b] ? `${content.buildings[b].x}:${content.buildings[b].y}` : null, perks: list }])),
     ranks: content.ranks, uiTexts: content.uiTexts, bankPlaceCost: content.bankPlaceCost };
 }
 

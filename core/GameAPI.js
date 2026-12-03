@@ -18,6 +18,7 @@ export const API_METHODS = [
   'combatReload', 'combatUnload', 'combatEquip', 'combatRemove', 'combatPerk', 'combatUseMedkit', 'combatWait', 'combatEndTurn', 'combatFlee', 'finishCombat',
   'labInfo', 'labStartCombat', 'labSimulate',
   'getQuests', 'questCancel', 'questGive', 'questChoose',
+  'getInventory', 'itemInfo', 'unequipItem', 'loadWeapon', 'unloadWeapon', 'discardItem', 'pickUpItem', 'getPerks',
   'resetProgress'
 ];
 
@@ -80,6 +81,16 @@ export class GameAPI {
   buildingAction(id, action, arg) { return this.call('buildingAction', { id, action, arg }); }
   getCharacterSheet() { return this.call('getCharacterSheet'); }
   equipItem(itemId) { return this.call('equipItem', { itemId }); }
+
+  // ---------- инвентарь и умения ----------
+  getInventory() { return this.call('getInventory'); }
+  itemInfo(itemId, state = null) { return this.call('itemInfo', { itemId, state }); }
+  unequipItem(slot) { return this.call('unequipItem', { slot }); }
+  loadWeapon() { return this.call('loadWeapon'); }
+  unloadWeapon() { return this.call('unloadWeapon'); }
+  discardItem(itemId, n = 1) { return this.call('discardItem', { itemId, n }); }
+  pickUpItem(uid) { return this.call('pickUpItem', { uid }); }
+  getPerks() { return this.call('getPerks'); }
 
   // ---------- задания (game.quest_list / quest_turn) ----------
   getQuests() { return this.call('getQuests'); }

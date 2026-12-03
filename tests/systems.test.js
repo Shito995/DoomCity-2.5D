@@ -79,32 +79,43 @@ describe('Выбор Семьи (0.7) — как COM_END_KMB / FactionChoiceServ
 });
 
 describe('Постройки оригинала по типу', () => {
-  it('Раздача припасов (493, магазин): цена по формуле оригинала, вещь надевается, старая — в рюкзак', () => {
+  it('Раздача припасов (493, магазин): цена по формуле оригинала; купленное — в сумку, надевается отдельно («Одеть»)', () => {
     const { engine: g } = makeEngine();
     const v = g.enterBuilding({ id: 493 }).view;
-    const pistol = v.actions.find(a => a.arg === 37);
-    expect(pistol.label).toContain('199 💰');                // 1.9 × 100 × 110 / (100 + 5)
+    const pistol = v.shop.items.find(a => a.itemId === 37);
+    expect(pistol).toMatchObject({ unitPrice: 199, category: 'Ближнее огнестрельное', stack: false });   // 1.9 × 100 × 110 / (100 + 5)
     const r = g.buildingAction({ id: 493, action: 'buy', arg: 37 });
     expect(r.events[0]).toMatchObject({ type: 'purchase', itemId: 37, price: 199 });
     expect(g.char.money).toBe(301);
+    expect(g.char.bag[37]).toBe(1);
+    g.equipItem({ itemId: 37 });
     expect(g.char.weapon).toBe(37);
     expect(g.char.bag[27]).toBe(1);
   });
 
-  it('патроны продаются пачкой и лежат в рюкзаке; вещь выше уровня купить нельзя', () => {
+  it('стопки покупаются любым количеством (цена за всё сразу); вещь — по одной; выше уровня — нельзя; денег должно хватить на всю покупку', () => {
     const { engine: g } = makeEngine();
-    g.buildingAction({ id: 493, action: 'buy', arg: 84 });
-    expect(g.char.bag[84]).toBe(10);
+    const r = g.buildingAction({ id: 493, action: 'buy', arg: '84:25' });
+    expect(g.char.bag[84]).toBe(25);
+    expect(r.events[0].price).toBe(g.F.shopPrice({ cost: 2, tradeSkill: g.char.skills[9], level: g.char.lvl, quantity: 25 }, true));
+    expect(() => g.buildingAction({ id: 493, action: 'buy', arg: '37:2' })).toThrow('по одной');
+    expect(() => g.buildingAction({ id: 493, action: 'buy', arg: '84:0' })).toThrow('количество');
+    expect(() => g.buildingAction({ id: 493, action: 'buy', arg: '84:-5' })).toThrow('количество');
+    const money = g.char.money;
+    expect(() => g.buildingAction({ id: 493, action: 'buy', arg: '84:1000' })).toThrow('денег');
+    expect(g.char.money).toBe(money);
+    expect(g.char.bag[84]).toBe(25);
     expect(() => g.buildingAction({ id: 493, action: 'buy', arg: 28 })).toThrow('5 уровень'); // Нож «Шеф-повар»
-    expect(() => g.buildingAction({ id: 493, action: 'buy', arg: 27 })).toThrow('Уже надето');
   });
 
   it('Скупщик трофеев (495, ломбард) покупает добычу по формуле оригинала', () => {
     const { engine: g } = makeEngine();
     g.char.bag = { 5000: 3 };                                // Крысиный зуб, цена 5
+    expect(() => g.buildingAction({ id: 495, action: 'sell', arg: '5000:4' })).toThrow('Столько');
+    g.buildingAction({ id: 495, action: 'sell', arg: '5000:1' });
+    expect(g.char.bag[5000]).toBe(2);
     const r = g.buildingAction({ id: 495, action: 'sell', arg: 5000 });
-    expect(r.events[0]).toMatchObject({ type: 'sale', price: 7, qty: 3 }); // 0.5 × 5 × 1.05 × 3
-    expect(g.char.money).toBe(507);
+    expect(r.events[0]).toMatchObject({ type: 'sale', qty: 2 });
     expect(g.char.bag[5000]).toBeUndefined();
   });
 

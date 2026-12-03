@@ -1,4 +1,4 @@
-import { RULES, START_ITEMS, CATALOG, familyById, SKILL_NAMES, factionBonus, BONUSES, PERKS } from '../../data/registry.js';
+import { RULES, START_ITEMS, CATALOG, familyById, SKILL_NAMES, factionBonus, familyBonuses, rankOf, BONUSES, PERKS } from '../../data/registry.js';
 
 // Новый боец — как в оригинале (GAME/Init.pm create_login + первый заход server.pl): Семья 10 «Новичок»,
 // стартовые характеристики и навыки, 500 монет, стартовые вещи из game.start_item.
@@ -44,8 +44,10 @@ export class CharacterSystem {
   // активные — пока действуют). Список источников возвращается для журнала боя.
   bonusSources(c, level = c.lvl) {
     const out = [];
-    const fb = factionBonus(c.factionId);
-    if (Object.keys(fb).length) out.push({ source: 'Семья', values: fb });
+    for (const b of familyBonuses(c.factionId)) {
+      if ((b.rating || 0) > (c.rating || 0)) continue;
+      out.push({ source: b.rating ? 'рейтинг в Семье' : 'Семья', bonusId: b.bonusId, name: b.name, values: b.values });
+    }
     for (const id of this.inv.equipment(c, level).bonusIds) {
       const b = BONUSES[id];
       if (b && (b.rating || 0) <= (c.rating || 0)) out.push({ source: 'вещь', bonusId: id, values: b.values });
@@ -136,6 +138,7 @@ export class CharacterSystem {
       faction: f ? { id: f.factionId, name: f.name, color: f.color || null } : null,
       bonus: d.bonus,
       mustChooseFaction: this.mustChooseFaction(c),
+      bagUsed: this.inv.bagUsed(c), bagCapacity: this.inv.bagCapacity(c),
       money: c.money, medkits: this.inv.drinkCount(c), ammo: this.inv.ammoCount(c, w), clip: c.clip,
       kills: c.kills,
       weapon: { id: w.id, name: w.name, range: w.range, clipMax: this.inv.clipMax(w), state: c.weaponState, maxState: w.durability },

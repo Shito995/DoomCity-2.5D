@@ -1,6 +1,5 @@
 import { BUILDINGS, SHOPS, FAMILIES, familyById, PREHISTORY, RULES, CATALOG, MAP, MONSTERS, MOB_POPS, MOB_GROUPS, RUINS, RUIN_DESC, RUIN_DROPS,
   PORTALS, FISHING, PERK_BUILDINGS, PERKS, UI_TEXTS, BANK_PLACE_COST } from '../../data/registry.js';
-import { TEST_BUILDING_PARAMS } from '../../data/test/params.js';
 import { GameError } from '../errors.js';
 
 // Постройки оригинала (game.building) — поведение по ТИПУ постройки (game.building_type).
@@ -13,8 +12,8 @@ const ONLINE = 'только в режиме Online (нужен сервер)';
 const GOLD = 'оплата респектами — только в режиме Online';
 
 export class BuildingSystem {
-  constructor({ formulas, characters, economy, inventory, quests, rng, now = () => Date.now() }) {
-    Object.assign(this, { F: formulas, chars: characters, econ: economy, inv: inventory, quests, rng, now });
+  constructor({ formulas, characters, economy, inventory, quests, perks = null, ruins = null, fishing = null, rng, now = () => Date.now() }) {
+    Object.assign(this, { F: formulas, chars: characters, econ: economy, inv: inventory, quests, perks, ruins, fishing, rng, now });
   }
 
   def(id) {
@@ -48,6 +47,13 @@ export class BuildingSystem {
       case 16: this._fishing(b, c, v, off); break;
       default: v.info.push(b.typeName ? `${b.typeName}: в оригинале здесь ничего не делали.` : '');
     }
+    // умения, которым учат здесь (perk_building.tmpl)
+    const taught = (PERK_BUILDINGS[b.id]?.perks || []).map(id => PERKS[id]).filter(Boolean);
+    if (taught.length && this.perks) {
+      v.perks = taught.map(p => this.perks.info(c, p));
+      for (const p of v.perks) if (!p.learned) add({ id: 'perk_learn', arg: p.perkId, label: `${U('perk_building', 'perk_to_learn', 'Выучить умение')}: «${p.name}»`, enabled: p.canLearn,
+        reason: p.canLearn ? null : p.requirements.filter(r => !r.ok).map(r => r.text).join(', ') });
+    }
     // задания постройки и «отдать» для текущих шагов
     for (const g of this.quests.giveOptions(c, b.id).filter(g => g.questId)) {
       add({ id: 'quest_give', arg: g.questId, label: `Отдать для «${g.title}»: ${g.what}`, enabled: g.enabled, reason: g.enabled ? null : 'Не хватает' });
@@ -67,10 +73,9 @@ export class BuildingSystem {
   _shop(b, c, v, add) {
     if (!SHOPS[b.id]) { v.info.push('Прилавок пуст.'); return; }
     v.info.push(`${U('shop', 'you_have', 'У вас')}: ${c.money} 💰`);
-    for (const it of this.econ.shopStock(b.id, c)) {
-      const detail = it.detail ? ` (${it.detail})` : '', qty = it.qty > 1 ? ` ×${it.qty}` : '';
-      add({ id: 'buy', arg: it.itemId, label: `${it.name}${qty}${detail} — ${it.reason || it.price + ' 💰'}`, enabled: it.enabled });
-    }
+    // витрина для интерфейса (картинка, название, цена за штуку, категория, стопка/штучно); покупка — действие buy с arg «item_id:кол-во»
+    v.shop = { money: c.money, items: this.econ.shopStock(b.id, c).map(it => ({ itemId: it.itemId, name: it.name, detail: it.detail, kind: it.kind, category: it.category, unitPrice: it.unitPrice,
+      minLevel: it.minLevel, weight: it.weight, stack: it.stack, enabled: it.enabled, reason: it.reason, costType: it.costType })) };
   }
 
   // ---------- 1 ломбард ----------
@@ -78,7 +83,7 @@ export class BuildingSystem {
     v.info.push(`У вас: ${c.money} 💰`);
     const list = this.econ.pawnList(c);
     if (!list.length) v.info.push('Рюкзак пуст — продать нечего.');
-    for (const it of list) add({ id: 'sell', arg: it.itemId, label: `${U('lombard', 'sell_for', 'Продать за')} ${it.price} 💰: ${it.name}${it.qty > 1 ? ' ×' + it.qty : ''}`, enabled: it.price > 0 });
+    v.pawn = { money: c.money, items: list.map(it => ({ itemId: it.itemId, name: it.name, kind: it.kind, category: it.category, n: it.n, unitPrice: it.unitPrice, state: it.state, enabled: it.unitPrice > 0 })) };
   }
 
   // ---------- 2 храм (altar.tmpl) ----------
@@ -103,23 +108,34 @@ export class BuildingSystem {
   }
 
   // ---------- 4 мастерская (workshop.tmpl) ----------
-  // ⚠ Цена ремонта в коде сервера (php_game) — до сверки взята тестовая (data/test/params.js).
+  // Ремонт — php_game RepairCalculator::normal: (макс − прочность) × цена × 1.2 / макс; с рейтинга 1000 — скидка
+  // 1 − 0.05·(рейтинг/1000)^0.8 (не меньше 0.5). Редкой вещи (is_rar) — ещё монеты заданий 1 + цена/25001.
   _workshop(b, c, v, add, off) {
-    v.info.push(`${U('workshop', 'repare_item', 'Починка вещей')} — ⚠ цена ремонта тестовая, до сверки с php_game.`);
-    for (const r of this.repairList(c)) add({ id: 'repair', arg: r.key, label: `${U('workshop', 'repare', 'Починить')}: ${r.name} (${r.state}/${r.max}) — ${r.cost} 💰`, enabled: c.money >= r.cost });
-    if (!this.repairList(c).length) v.info.push('Чинить нечего.');
+    v.info.push(U('workshop', 'repare_item', 'Починка вещей'));
+    const list = this.repairList(c);
+    for (const r of list) add({ id: 'repair', arg: r.key, label: `${U('workshop', 'repare', 'Починить')}: ${r.name} (${r.state}/${r.max}) — ${r.cost} 💰${r.quest ? ` + ${r.quest} монет заданий` : ''}${r.discount < 1 ? ` (${U('workshop', 'discount', 'скидка')} ${Math.round((1 - r.discount) * 100)}%)` : ''}`,
+      enabled: c.money >= r.cost && (c.questCoins || 0) >= r.quest });
+    if (!list.length) v.info.push('Чинить нечего.');
     off(U('workshop', 'item_ad', 'Подгонка вещей'), GOLD);
-    off(U('workshop', 'manufact', 'Производство'), 'рецепты (game.recipe_info) — перенос в 0.10');
+    off(U('workshop', 'manufact', 'Производство'), 'рецепты (game.recipe_info) — следующий этап');
+  }
+
+  repairCost(c, it, state) {
+    const R = RULES.repair, max = it.durability;
+    let cost = (max - state) * it.cost * R.multiplier / max;
+    let discount = 1;
+    if ((c.rating || 0) >= R.ratingDiscountFrom) discount = Math.max(R.ratingDiscountMinimum, 1 - R.ratingDiscountCoefficient * ((c.rating / R.ratingDiscountFrom) ** R.ratingDiscountPower));
+    return { cost: Math.trunc(cost * discount), quest: (it.isRare & 1) === 1 ? Math.trunc(1 + it.cost / R.rareDivisor) : 0, discount };
   }
 
   repairList(c) {
-    const T = TEST_BUILDING_PARAMS.repair;
     const rows = [];
-    const add = (key, id, state) => { const it = CATALOG[id]; if (!it || !it.durability || state == null || state >= it.durability) return;
-      rows.push({ key, name: it.name, state, max: it.durability, cost: Math.max(1, Math.ceil(it.cost * (1 - state / it.durability) * T.costShare)) }); };
+    const add = (key, id, state) => { const it = CATALOG[id]; if (!it || !it.durability || state == null || state >= it.durability || it.heap) return;
+      rows.push({ key, name: it.name, state, max: it.durability, ...this.repairCost(c, it, state) }); };
     if (c.weapon) add('weapon', c.weapon, c.weaponState);
     if (c.left) add('left', c.left, c.leftState);
     for (const [slot, id] of Object.entries(c.wear || {})) add('wear:' + slot, id, c.wearState?.[slot]);
+    for (const [id, n] of Object.entries(c.bag || {})) if (n === 1) add('bag:' + id, Number(id), c.bagState?.[id]);
     return rows;
   }
 
@@ -144,67 +160,32 @@ export class BuildingSystem {
     return BUILDINGS[p.to];
   }
 
-  // ---------- 8 руины (ruin.tmpl, game.building_ruin) ----------
-  // Простые руины (max_turns 0): войти → «А вот и обитатели!» → бой с группой популяции руины.
-  // Многоэтажные (leveled_flag): несколько комнат (min..max_turns), в последней — босс (boss_id). ⚠ число комнат — по таблице, порядок — восстановлен.
+  // ---------- 8 руины (ruin.tmpl, game.building_ruin) — RuinSystem ----------
   _ruin(b, c, v, add) {
-    const r = RUINS[b.id];
-    if (!r) { v.info.push('Развалины пусты.'); return; }
-    const pop = MOB_POPS[r.popId];
-    if (pop?.name) v.info.push(`Здесь водятся: ${pop.name}`);
-    const run = c.ruin?.bId === b.id ? c.ruin : null;
-    if (run) {
-      v.info.push(`${U('ruin', 'youre_on_lvl', 'Вы находитесь на уровне:')} ${run.room} / ${run.rooms}`);
-      if (r.bossId) v.info.push(U('ruin', 'prise_ok'));
-      add({ id: 'ruin_go', label: `${U('ruin', 'do_go', 'дальше?')} — ${U('ruin', 'do_go_battle', 'В бой!')}` });
-      add({ id: 'ruin_exit', label: U('ruin', 'do_exit', 'выйти?') });
+    const sc = this.ruins.screen(c, b.id);
+    if (!sc) { v.info.push('Развалины пусты.'); return; }
+    v.ruin = sc;
+    if (sc.population) v.info.push(`Здесь водятся: ${sc.population}`);
+    if (sc.leveled) v.info.push(`${U('ruin', 'ruin_max_lvl', 'Максимальный уровень развалин:')} ${sc.maxLevel}`);
+    if (sc.inside) {
+      v.info.push(`${U('ruin', 'youre_on_lvl', 'Вы находитесь на уровне:')} ${sc.level}`);
+      if (sc.room) v.text = sc.room;
+      v.info.push(sc.prize ? U('ruin', 'prise_ok') : U('ruin', 'prise_fail', 'Награды за прохождение не будет: вы слишком опытны для этих развалин.'));
+      for (const t of sc.transitions) {
+        if (t.kind === 'exit') add({ id: 'ruin_exit', label: `🚪 ${t.text} — ${U('ruin', 'do_exit', 'выйти?')}` });
+        else add({ id: 'ruin_go', arg: t.ordinal, label: `➡ ${t.text} — ${U('ruin', 'do_go', 'дальше?')}` });
+      }
+    } else if (c.ruin && c.ruin.bId !== b.id) {
+      v.info.push('Сначала закончите прохождение других развалин.');
     } else add({ id: 'ruin_enter', label: `${U('ruin', 'do_u_want', 'Хотите ли')} ${U('ruin', 'do_enter', 'войти?')}` });
   }
 
-  // Состав боя в руине: группа из популяции руины (вес групп), число тварей — num_min..num_max, не больше max_mob_count.
-  ruinMobs(r, boss) {
-    if (boss && MONSTERS[r.bossId]) return [{ type: r.bossId }];
-    const pop = MOB_POPS[r.popId];
-    if (!pop?.groups.length) return [];
-    const total = pop.groups.reduce((a, g) => a + g.weight, 0);
-    let x = this.rng.next() * total, grp = null;
-    for (const g of pop.groups) { x -= g.weight; if (x <= 0) { grp = MOB_GROUPS[g.groupId]; break; } }
-    grp ||= MOB_GROUPS[pop.groups.at(-1).groupId];
-    const out = [];
-    for (const m of grp?.members || []) for (let k = this.rng.int(m.min, m.max); k > 0; k--) if (MONSTERS[m.mobId]) out.push({ type: m.mobId });
-    return r.maxMobCount ? out.slice(0, r.maxMobCount) : out;
-  }
-
-  ruinEnter(c, b) {
-    const r = RUINS[b.id];
-    const rooms = r.leveled ? this.rng.int(Math.max(1, r.minTurns), Math.max(1, r.maxTurns)) + (r.bossId ? 1 : 0) : 1;
-    c.ruin = { bId: b.id, room: 1, rooms };
-    return this.ruinFight(c, b);
-  }
-
-  ruinFight(c, b) {
-    const r = RUINS[b.id], run = c.ruin;
-    const desc = RUIN_DESC[r.turnsDescId]?.length ? RUIN_DESC[r.turnsDescId][this.rng.int(0, RUIN_DESC[r.turnsDescId].length - 1)] : null;
-    const mobs = this.ruinMobs(r, !!r.bossId && r.leveled && run.room === run.rooms);
-    if (!mobs.length) { c.ruin = null; return { message: U('ruin', 'ruin_enter_fail', 'Тут пусто') }; }
-    return { message: `${desc ? desc + '. ' : ''}${U('ruin', 'youre_entered', 'Вы аккуратно заходите в развалины')}… ${U('ruin', 'ruin_enter_ok', 'А вот и обитатели!')}`, combat: { kind: 'ruin', bId: b.id, mobs } };
-  }
-
-  // Итог боя в руине: победа в последней комнате — руина зачищена (шаги заданий 9 и 29), добыча game.ruin_drop_item.
-  ruinAfterFight(c, result, maxMobLevel) {
-    const run = c.ruin;
-    if (!run) return [];
-    if (result !== 'win') { c.ruin = null; return []; }
-    if (run.room < run.rooms) { run.room++; return [{ type: 'ruinRoom', bId: run.bId, room: run.room, rooms: run.rooms }]; }
-    c.ruin = null;
-    const items = [];
-    for (const d of RUIN_DROPS[run.bId] || []) {
-      if (!this.F.rollDrop(d.itemId, d.p)) continue;
-      const n = this.F.dropCount([d.min || 1, d.max || 1]);
-      this.inv.addToBag(c, d.itemId, n);
-      items.push({ id: d.itemId, name: CATALOG[d.itemId]?.name || String(d.itemId), amount: n });
-    }
-    return [{ type: 'ruinCleared', bId: run.bId, items }, ...this.quests.check(c, { ruinWin: { bId: run.bId, level: maxMobLevel } })];
+  ruinAfterFight(c, result, maxLevel = 0) {
+    const r = this.ruins.afterFight(c, result);
+    if (!r) return [];
+    if (r.cleared) return [{ type: 'ruinCleared', bId: r.bId, items: r.items, boss: !!r.boss, prize: r.prize ?? true }, ...this.quests.check(c, { ruinWin: { bId: r.bId, level: maxLevel } })];
+    if (r.level) return [{ type: 'ruinRoom', level: r.level }];
+    return [];
   }
 
   // ---------- 9 Штаб (cityhall.tmpl): хранилище, рассказы ----------
@@ -214,16 +195,15 @@ export class BuildingSystem {
     if (c.factionId !== RULES.factions.newbieFactionId) off(U('cityhall', 'make_band', 'Основать банду'), 'банды — ' + ONLINE);
     add({ id: 'lore_history', label: 'Что тут было? (предыстория)' });
     add({ id: 'lore_families', label: 'Расспросить о Семьях' });
-    const perks = (PERK_BUILDINGS[b.id] || []).map(id => PERKS[id]).filter(Boolean);
-    if (perks.length) v.info.push(`Здесь учат умениям (${perks.length}): изучение — в 0.10.`);
   }
 
   bankView(b, c, message) {
     const v = this.view(b.id, c, message);
     v.actions = [];
-    const places = c.bankPlaces || 0, used = Object.keys(c.storage || {}).length;
+    const B = RULES.bank, bought = c.bankPlaces || 0, places = B.defaultSize + bought * B.slotsPerPurchase;   // BankPlaceRules: 10 + 2 за аренду
+    const used = Object.keys(c.storage || {}).length;
     v.info = [`Хранилище: занято ${used} из ${places} мест.`];
-    const next = BANK_PLACE_COST.find(p => p.place === places);
+    const next = bought < B.maxPurchases ? BANK_PLACE_COST.find(p => p.place === bought) : null;
     if (next) v.actions.push({ id: 'bank_buy', label: `Купить ещё место — ${next.coin ? next.coin + ' 💰' : next.gold + ' респ.'}`, enabled: !!next.coin && c.money >= next.coin, reason: next.coin ? null : GOLD });
     for (const x of this.inv.bagList(c)) v.actions.push({ id: 'bank_put', arg: x.item.id, label: `Положить: ${x.item.name}${x.n > 1 ? ' ×' + x.n : ''}`, enabled: !!c.storage?.[x.item.id] || used < places, reason: used < places ? null : 'Нет мест' });
     for (const [id, s] of Object.entries(c.storage || {})) v.actions.push({ id: 'bank_take', arg: id, label: `Забрать: ${CATALOG[id]?.name || id}${s.n > 1 ? ' ×' + s.n : ''}` });
@@ -244,9 +224,16 @@ export class BuildingSystem {
 
   // ---------- 16 рыбалка (game.building_fishing) ----------
   _fishing(b, c, v, off) {
-    const f = FISHING[b.id];
-    if (f) v.info.push(`Место для рыбалки: уровень ${f.level}, активность рыбы ${f.activity}, рыба — ${MONSTERS[f.mobId]?.name || 'мелочь'}.`);
-    off('Забросить удочку', 'правила рыбалки в коде сервера (php_game) — перенос после сверки');
+    const f = this.fishing.view(c, b.id), add = (a) => v.actions.push({ enabled: true, ...a });
+    v.fishing = f;
+    v.info.push(`Место для рыбалки: уровень ${f.level}, рыба — ${f.fish || 'мелочь'}.`);
+    if (f.last) v.info.push(f.last);
+    if (f.state === 0) { add({ id: 'fish_start', label: '🎣 Забросить удочку', enabled: !!f.rod, reason: f.rod ? null : 'нужна удочка в руках и наживка' }); return; }
+    if (f.state === 1) [1, 2, 3].forEach(k => add({ id: 'fish_range', arg: k, label: `Дальность заброса: ${['близко', 'средне', 'далеко'][k - 1]}` }));
+    if (f.state === 2) [1, 2, 3].forEach(k => add({ id: 'fish_tease', arg: k, label: `Приманка: ${['у дна', 'в толще', 'у поверхности'][k - 1]}` }));
+    if (f.state === 3) v.info.push(`Ждём поклёвки… (~${f.waitSeconds} с)`);
+    if (f.state === 4) { add({ id: 'fish_jerk', label: '⚡ Дёрнуть' }); add({ id: 'fish_reel', label: `🌀 Подтянуть (до рыбы ${f.distance})` }); add({ id: 'fish_release', label: 'Отпустить' }); }
+    add({ id: 'fish_cancel', label: '✖ Прекратить рыбалку' });
   }
 
   // ---------- действия ----------
@@ -254,13 +241,19 @@ export class BuildingSystem {
     const b = this.def(id);
     const events = [];
     let message, combat = null, moveTo = null;
-    if (action === 'buy' && b.type === 0) {
-      const r = this.econ.buy(c, b.id, arg);
+    if (action === 'perk_learn') {
+      const r = this.perks.learn(c, b.id, Number(arg));
+      message = `${U('perk_building', 'perk_learn_ok', 'Умение успешно выучено!')} «${r.name}»`;
+      events.push({ type: 'perkLearned', perkId: r.perkId, name: r.name });
+    } else if (action === 'buy' && b.type === 0) {
+      const [itemId, n] = String(arg).split(':');
+      const r = this.econ.buy(c, b.id, Number(itemId), n === undefined ? 1 : Number(n));
       this.chars.recalc(c);
       message = `${U('shop', 'status_ok', 'Куплено')}: ${r.item.name}${r.qty > 1 ? ' ×' + r.qty : ''} за ${r.price} 💰`;
       events.push({ type: 'purchase', itemId: Number(arg), price: r.price, qty: r.qty });
     } else if (action === 'sell' && b.type === 1) {
-      const r = this.econ.sell(c, Number(arg));
+      const [itemId, n] = String(arg).split(':');
+      const r = this.econ.sell(c, Number(itemId), n === undefined ? null : Number(n));
       message = `Продано: ${r.item.name}${r.qty > 1 ? ' ×' + r.qty : ''} — +${r.price} 💰`;
       events.push({ type: 'sale', itemId: Number(arg), price: r.price, qty: r.qty });
     } else if (action === 'heal' && b.type === 3) {
@@ -279,26 +272,33 @@ export class BuildingSystem {
     } else if (action === 'repair' && b.type === 4) {
       const r = this.repairList(c).find(x => x.key === arg);
       if (!r) throw new GameError('NOTHING_TO_REPAIR', 'Чинить нечего');
+      if ((c.questCoins || 0) < r.quest) throw new GameError('NOT_ENOUGH_QUEST_COINS', 'Не хватает монет заданий');
       this.econ.pay(c, r.cost);
-      if (arg === 'weapon') c.weaponState = r.max; else if (arg === 'left') c.leftState = r.max; else c.wearState[arg.split(':')[1]] = r.max;
+      c.questCoins = (c.questCoins || 0) - r.quest;
+      const [k, x] = arg.split(':');
+      if (k === 'weapon') c.weaponState = r.max; else if (k === 'left') c.leftState = r.max; else if (k === 'bag') c.bagState[x] = r.max; else c.wearState[x] = r.max;
       message = U('workshop', 'action_rep_ok', 'Починено.');
     } else if (action === 'go' && b.type === 7) {
       const t = this.portalGo(c, b.id, arg);
       moveTo = t;
       message = `${U('portal', 'go_ok', 'Вы отправились')} ${U('portal', 'to_travel', 'в путь')}: ${t.name}`;
-    } else if (action === 'ruin_enter' && b.type === 8) {
+    } else if ((action === 'ruin_enter' || action === 'ruin_go') && b.type === 8) {
       if (c.hp <= 0) throw new GameError('KO', 'Вы без сознания');
-      const r = this.ruinEnter(c, b); message = r.message; combat = r.combat;
-    } else if (action === 'ruin_go' && b.type === 8 && c.ruin?.bId === b.id) {
-      if (c.hp <= 0) throw new GameError('KO', 'Вы без сознания');
-      const r = this.ruinFight(c, b); message = r.message; combat = r.combat;
+      const r = action === 'ruin_enter' ? this.ruins.enter(c, b.id) : (c.ruin?.bId === b.id ? this.ruins.go(c, arg) : (() => { throw new GameError('NOT_IN_RUIN', 'Вы не в этих развалинах'); })());
+      if (!r.mobs.length) { if (c.ruin?.simple || action === 'ruin_enter' && !c.ruin?.level) c.ruin = null; else if (c.ruin) c.ruin.inside = true; message = U('ruin', 'ruin_enter_fail', 'Но тут пусто, вероятно сейчас все убежали.'); }
+      else { message = `${U('ruin', 'youre_entered', 'Вы аккуратно заходите в развалины')}… ${U('ruin', 'ruin_enter_ok', 'А вот и обитатели!')}`; combat = { kind: 'ruin', bId: b.id, mobs: r.mobs }; }
     } else if (action === 'ruin_exit' && b.type === 8) {
-      c.ruin = null; message = 'Вы выбрались из развалин.';
+      this.ruins.exit(c); message = 'Вы выбрались из развалин.';
+    } else if (action.startsWith('fish_') && b.type === 16) {
+      const act = action.slice(5);
+      if (act === 'start') message = this.fishing.start(c, b.id);
+      else { const r = this.fishing.action(c, b.id, act, arg); message = r.message; events.push(...(r.events || [])); if (r.caught) events.push({ type: 'fishCaught', items: r.caught }); }
     } else if (action === 'bank' && b.type === 9) {
       return { view: this.bankView(b, c), events };
     } else if (action === 'bank_buy' && b.type === 9) {
-      const next = BANK_PLACE_COST.find(p => p.place === (c.bankPlaces || 0));
-      if (!next?.coin) throw new GameError('NO_PLACE', GOLD);
+      const bought = c.bankPlaces || 0;
+      const next = bought < RULES.bank.maxPurchases ? BANK_PLACE_COST.find(p => p.place === bought) : null;
+      if (!next?.coin) throw new GameError('NO_PLACE', next ? GOLD : 'Больше мест не арендовать');
       this.econ.pay(c, next.coin);
       c.bankPlaces = (c.bankPlaces || 0) + 1;
       return { view: this.bankView(b, c, 'Место куплено.'), events };
@@ -306,7 +306,7 @@ export class BuildingSystem {
       const id = Number(arg), n = c.bag[id] || 0;
       c.storage ||= {};
       if (!n) throw new GameError('NO_ITEM', 'Нет такой вещи');
-      if (!c.storage[id] && Object.keys(c.storage).length >= (c.bankPlaces || 0)) throw new GameError('NO_PLACE', 'Нет свободных мест');
+      if (!c.storage[id] && Object.keys(c.storage).length >= RULES.bank.defaultSize + (c.bankPlaces || 0) * RULES.bank.slotsPerPurchase) throw new GameError('NO_PLACE', 'Нет свободных мест');
       const state = c.bagState?.[id];
       this.inv.takeFromBag(c, id, n);
       c.storage[id] = { n: (c.storage[id]?.n || 0) + n, state: state ?? c.storage[id]?.state ?? null };
@@ -315,6 +315,7 @@ export class BuildingSystem {
     } else if (action === 'bank_take' && b.type === 9) {
       const s = c.storage?.[arg];
       if (!s) throw new GameError('NO_ITEM', 'Нет такой вещи');
+      this.inv.assertFit(c, Number(arg), s.n);
       this.inv.addToBag(c, Number(arg), s.n, s.state);
       delete c.storage[arg];
       this.chars.recalc(c);
@@ -332,6 +333,7 @@ export class BuildingSystem {
     } else if (action === 'auct_cancel' && b.type === 10) {
       const l = (c.auctLots || [])[Number(arg)];
       if (!l) throw new GameError('NO_LOT', 'Нет такого лота');
+      this.inv.assertFit(c, l.itemId, l.n);
       c.auctLots.splice(Number(arg), 1);
       this.inv.addToBag(c, l.itemId, l.n, l.state);
       message = 'Лот снят, вещь вернулась в рюкзак.';

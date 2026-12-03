@@ -218,7 +218,7 @@ describe('GameEngine: бой в мире', () => {
     const { engine: g, clock } = makeEngine(9);
     for (const x of g.monstersIn(...POP_CHUNK)) { const m = g.monsters.get(x.id); m.dead = true; m.diedAt = clock.t; }
     expect(g.monstersIn(...POP_CHUNK).length).toBe(0);
-    clock.t += BALANCE.monsters.respawnMs + 1;
+    clock.t += 30 * 1000;
     g.tick();
     expect(g.monstersIn(...POP_CHUNK).length).toBeGreaterThan(0);
   });

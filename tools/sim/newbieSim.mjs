@@ -32,6 +32,7 @@ export async function simulateNewbie({ seed = 7, maxFights = 3000, log = () => {
   const ev = (res) => { for (const e of res.events || []) { if (e.type === 'questDone') { rep.quests++; rep.questTitles.push(e.title); log(`✅ ${e.title}`); } if (e.type === 'ruinCleared') rep.ruins++; } return res; };
   const goTo = async (cell, local = { x: 0, z: 4 }) => { const { cx, cy } = cellChunk(cell), o = chunkOrigin(cx, cy); ev(await api.reportPosition(o.x + local.x, o.z + local.z)); wait(30); };
   const tunnel = async (toWaste) => {
+    if (P().mustChooseFaction) return false;
     const from = toWaste ? 502 : 501, to = toWaste ? 501 : 502;
     await goTo(`${BUILDINGS[from].x}:${BUILDINGS[from].y}`);
     ev(await api.enterBuilding(from));
@@ -75,26 +76,29 @@ export async function simulateNewbie({ seed = 7, maxFights = 3000, log = () => {
   }
 
   async function campVisit() {
+    if (P().mustChooseFaction) return;
     if (!onIsland()) await tunnel(false);
     for (const b of CAMP) {
+      if (P().mustChooseFaction) return;
       const B = BUILDINGS[b]; await goTo(`${B.x}:${B.y}`);
       let r = ev(await api.enterBuilding(b));
       for (let guard = 0; r.ok && guard < 20; guard++) {
         const v = r.data.view;
         const a = v.actions.find(x => x.enabled && x.id === 'quest_give') || v.actions.find(x => x.enabled && x.id === 'quest_take')
-          || (B.type === 1 && v.actions.find(x => x.enabled && x.id === 'sell' && !keep(Number(x.arg))))
+          || (B.type === 1 && (v.pawn?.items || []).filter(x => x.enabled && !keep(x.itemId)).map(x => ({ id: 'sell', arg: String(x.itemId) }))[0])
           || (B.type === 3 && P().hp < P().maxHp * 0.8 && v.actions.find(x => x.enabled && x.id === 'heal'))
           || (B.type === 4 && v.actions.find(x => x.enabled && x.id === 'repair' && /\((\d+)\/(\d+)\)/.test(x.label) && (() => { const [, a, b2] = x.label.match(/\((\d+)\/(\d+)\)/); return +a < +b2 * 0.6; })()))
-          || (b === 518 && P().medkits < 4 && P().money > 60 && v.actions.find(x => x.enabled && x.id === 'buy'))
+          || (b === 518 && P().medkits < 4 && P().money > 60 && (v.shop?.items || []).filter(x => x.enabled).map(x => ({ id: 'buy', arg: `${x.itemId}:2` }))[0])
+          || (B.type === 9 && freeSlots() < 1 && P().money > 50 && (() => { const it = P().bag.find(x => !keep(x.id) && !['weapon', 'armor'].includes(x.kind)); return null; })())
           || (B.type === 0 && b !== 518 && upgrade(v));
-        if (!a) break;
+        if (!a || P().mustChooseFaction) break;
         r = ev(await api.buildingAction(b, a.id, a.arg));
         if (!r.ok) { rep.errors.push(`${b}/${a.id}: ${r.error.message}`); break; }
         if (r.data.combat) { await fight(r); r = ev(await api.enterBuilding(b)); }
       }
       // надеть купленное
-      for (const it of P().bag) if (['weapon', 'armor'].includes(it.kind) && better(it.id)) ev(await api.equipItem(it.id));
-      if (P().weapon.id === 24 && B.type === 0) { const r2 = ev(await api.enterBuilding(b)); const knife = r2.data.view.actions.find(x => x.enabled && x.id === 'buy' && CATALOG[x.arg]?.kind === 'weapon' && !CATALOG[x.arg].needAmmoType); if (knife) { ev(await api.buildingAction(b, 'buy', knife.arg)); ev(await api.equipItem(Number(knife.arg))); } }
+      for (const it of P().bag) if (['weapon', 'armor', 'bag'].includes(it.kind) && better(it.id)) ev(await api.equipItem(it.id));
+      if (P().weapon.id === 24 && B.type === 0) { const r2 = ev(await api.enterBuilding(b)); const knife = (r2.data.view.shop?.items || []).find(x => x.enabled && x.kind === 'weapon' && !CATALOG[x.itemId].needAmmoType); if (knife) { ev(await api.buildingAction(b, 'buy', String(knife.itemId))); } }
     }
   }
   const keep = (id) => ['drink', 'ammo', 'weapon'].includes(CATALOG[id]?.kind) || questNeeds().includes(id);
@@ -104,10 +108,13 @@ export async function simulateNewbie({ seed = 7, maxFights = 3000, log = () => {
     if (!it || it.minLevel > p.lvl) return false;
     if (it.kind === 'weapon') { const cur = CATALOG[p.weapon.id]; return !it.needAmmoType && it.dam > (cur?.dam || 0); }
     if (it.kind === 'armor') return true;
+    if (it.kind === 'bag') return (it.slotAdd || 0) > p.bagCapacity - 5;
     return false;
   };
-  const upgrade = (v) => v.actions.find(x => x.enabled && x.id === 'buy' && (() => { const it = CATALOG[x.arg]; if (!it || it.minLevel > P().lvl) return false;
-    const price = +((x.label.match(/(\d+) 💰/) || [])[1] || 0); if (P().money - price < 150) return false;
+  const freeSlots = () => P().bagCapacity - P().bagUsed;
+  const upgrade = (v) => (v.shop?.items || []).map(x => ({ ...x, id: 'buy', arg: String(x.itemId) })).find(x => x.enabled && freeSlots() > 1 && (() => { const it = CATALOG[x.itemId]; if (!it || it.minLevel > P().lvl) return false;
+    if (it.kind === 'bag') return (it.slotAdd || 0) > P().bagCapacity - 5 && P().money - x.unitPrice >= 60;   // сумка побольше — первым делом
+    const price = x.unitPrice; if (P().money - price < 150) return false;
     if (it.kind === 'weapon') return !it.needAmmoType && it.dam > (CATALOG[P().weapon.id]?.dam || 0) * 1.15;
     if (it.kind === 'armor') { const worn = (P().clothes?.names || []); return !worn.includes(it.name) && it.def > 0 && !P().bag.some(b => b.id === it.id); }
     return false; })());
@@ -154,7 +161,8 @@ export async function simulateNewbie({ seed = 7, maxFights = 3000, log = () => {
     if (P().lvl !== lastLvl) { lastLvl = P().lvl; rep.levels[lastLvl] = { fight: rep.fights, hours: +((clock.t - t0) / 3600e3).toFixed(1) }; log(`⬆ уровень ${lastLvl} (боёв ${rep.fights})`); }
     if (P().hp <= 0 || P().hp < P().maxHp * 0.6) await rest(0.9);
     const ws = P().weapon; if (ws.maxState && ws.state != null && ws.state < ws.maxState * 0.25) sinceCamp = 99;   // нож тупится — в мастерскую
-    if (sinceCamp >= 15 || P().bag.length > 14) { await campVisit(); sinceCamp = 0; await ruinQuests(); }
+    if (P().mustChooseFaction) break;
+    if (sinceCamp >= 15 || P().bagUsed >= P().bagCapacity) { await campVisit(); sinceCamp = 0; await ruinQuests(); }
     const h = await pickHunt();
     if (!h) { if (++idle > 200) { rep.errors.push('нет подходящих тварей'); break; } this_relax = Math.min(3, this_relax + 1); wait(30); continue; }
     this_relax = 0; idle = 0;

@@ -260,17 +260,15 @@ export class QuestSystem {
     return ids.some(id => id && CATALOG[id] && (!skill || CATALOG[id].skill === skill) && (!itemId || id === itemId));
   }
 
-  // Награда вещью (тип 1002: tt1 — вещь, tt2 — «штук», tt3 — подгонка). Для стопок (патроны, бутылки, трофеи) tt2 — количество;
-  // для оружия и брони в заданиях оригинала tt2 — прочность (900, 2000, 2400 — как у новых вещей), выдаётся одна вещь.
+  // Награда вещью (тип 1002: tt1 — вещь, tt2 — штук, tt3 — подгонка). php_game QuestEngine::grantItem по com_quest.pm:1589-1602:
+  // стопка (heap) пополняется на tt2, иная вещь — одна, с полной прочностью; место в сумке НЕ проверяется (проверка в оригинале закомментирована).
   _giveItem(c, itemId, n, fitted) {
     const it = CATALOG[itemId];
     if (!it) return { id: itemId, name: `вещь #${itemId}`, n: 0 };
-    const stack = it.heap || ['ammo', 'drink', 'trophy', 'other'].includes(it.kind);
-    if (stack) { this.inv.addToBag(c, it.id, Math.max(1, n)); return { id: it.id, name: it.name, n: Math.max(1, n) }; }
-    const state = Math.min(it.durability || n, n || it.durability);
-    this.inv.addToBag(c, it.id, 1, state);
+    if (it.heap) { this.inv.addToBag(c, it.id, Math.max(1, n)); return { id: it.id, name: it.name, n: Math.max(1, n) }; }
+    this.inv.addToBag(c, it.id, 1, it.durability || null);
     if (fitted) (c.fitted ||= {})[it.id] = true;
-    return { id: it.id, name: it.name, n: 1, state, fitted: !!fitted };
+    return { id: it.id, name: it.name, n: 1, state: it.durability || null, fitted: !!fitted };
   }
 
   // Действия «отдать» для текущих шагов: в постройке (5, 6, 7, 23, 24) или где угодно (3).

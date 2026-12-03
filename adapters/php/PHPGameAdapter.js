@@ -21,6 +21,14 @@ export const PHP_ACTIONS = {
   buildingAction: 'building.action',
   getCharacterSheet: 'player.sheet',
   equipItem: 'item.equip',
+  getInventory: 'item.list',            // item_list.tmpl
+  itemInfo: 'item.info',                // item_info2.tmpl
+  unequipItem: 'item.remove',
+  loadWeapon: 'item.load',
+  unloadWeapon: 'item.unload',
+  discardItem: 'item.discard',          // game.loc_item
+  pickUpItem: 'item.pickup',
+  getPerks: 'perk.list',                // perk_info.tmpl
   getQuests: 'quest.list',              // game.user_quest + quest_turn
   questCancel: 'quest.cancel',
   questGive: 'quest.give',

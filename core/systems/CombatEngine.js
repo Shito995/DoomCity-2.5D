@@ -82,12 +82,21 @@ export class CombatEngine {
     const d = MONSTERS[m.type];
     const skills = {}; for (let k = 1; k <= 18; k++) skills[k] = 5;
     [1, 2, 3, 4, 5, 6, 7, 8].forEach((k, i) => { skills[k] = d.skills[i] ?? 5; });
+    const stats = { 1: d.stats[0], 2: d.stats[1], 3: d.stats[2], 4: d.stats[3] };
+    let armor = d.armor, armorFlat = d.armorFlat || 0;
+    const f = m.force || 0;                                        // озлобление (mob_load, com_mob.pm:90-100)
+    if (f > 0) {
+      const F = this.R.mobForce, ws = CATALOG[d.weaponId]?.skill;
+      if (ws) skills[ws] += f * F.weaponSkill;
+      skills[8] += f * F.skill8; stats[4] += f * F.stat4; stats[3] += f * F.stat3; stats[2] += f * F.stat2;
+      armor = Math.min(F.armorCap, armor + f * F.armor); armorFlat = Math.min(F.armorFlatCap, armorFlat + f * F.armorFlat);
+    }
     return {
       id: m.id, kind: 'monster', type: m.type, name: m.name || d.name, group: 2, x: 0, y: 0,
       hp: m.hp ?? d.hp, maxHp: Math.max(d.hp, m.hp ?? 0), level: d.lvl, effLevel: d.lvl,
-      stats: { 1: d.stats[0], 2: d.stats[1], 3: d.stats[2], 4: d.stats[3] }, skills, bonus: {},
-      apMax: Math.max(10, Math.trunc(10 + d.stats[1])),          // CombatService: max(10, 10 + stat_2)
-      armor: d.armor, armorFlat: d.armorFlat || 0, smart: d.smart || 0, persistence: d.persistence,
+      stats, skills, bonus: {}, force: f,
+      apMax: Math.max(10, Math.trunc(10 + stats[2])),            // mob_load: int(10 + stat_2)
+      armor, armorFlat, smart: d.smart || 0, persistence: d.persistence,
       weaponId: d.weaponId, drunk: 0, stun: 0, bleed: 0, blind: 0,
       lazyRounds: 0, escapeRounds: null, escaped: false, armorDamage: 0, dead: false
     };
@@ -118,7 +127,7 @@ export class CombatEngine {
     const h = planned || { main: char.weapon, left: char.left };
     const out = [];
     const main = h.main ? CATALOG[h.main] : null;
-    out.push({ hand: 'main', item: main || CATALOG[FIST_ID] });
+    out.push({ hand: 'main', item: main && main.attacks.length ? main : CATALOG[FIST_ID] });   // удочка и прочее без атак — бьём кулаком
     if (h.left && CATALOG[h.left] && !(main && main.slot === 310)) out.push({ hand: 'left', item: CATALOG[h.left] });
     return out;
   }
@@ -708,10 +717,13 @@ export class CombatEngine {
     for (const dr of d.drops || []) {
       if (!this.F.rollDrop(dr.itemId, dr.p)) continue;
       const n = this.F.dropCount([dr.min || 1, dr.max || 1]), it = CATALOG[dr.itemId];
+      // в оригинале вещь либо сразу попадала в сумку, либо терялась (CombatService::claimDrops, com_mob.pm:3147-3152)
+      if (!this.inv.canFit(char, dr.itemId, n)) { items.push({ id: dr.itemId, name: it?.name || String(dr.itemId), amount: n, lost: true }); continue; }
       this.inv.addToBag(char, dr.itemId, n);
       items.push({ id: dr.itemId, name: it?.name || String(dr.itemId), amount: n });
     }
-    cb.loot.items.push(...items);
+    cb.loot.items.push(...items.filter(i => !i.lost));
+    if (items.some(i => i.lost)) cb.loot.lost = [...(cb.loot.lost || []), ...items.filter(i => i.lost)];
     events.push({ type: 'death', unitId: u.id, reward: { items } });
     // задания: «убить моба» (15, 27, 28) — с клеткой боя и типом атаки (для шагов с нужной атакой)
     events.push(...this.quests.onKill(char, u.type, { cell: cb.cell || null, attackType }));

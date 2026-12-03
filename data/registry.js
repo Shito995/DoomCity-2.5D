@@ -72,6 +72,13 @@ export const PERKS = DB.perks || {};
 export const CAPITALS = ORIGINAL_CAPITALS; // { faction_id: 'x:y' } — столицы Семей (game.respawn, city 0)
 // Бонус Семьи (game.bonus, bonus_id = faction_id): например, Танталья +5 к навыкам 3 и 7.
 export const factionBonus = (factionId) => BONUSES[factionId]?.factionId === Number(factionId) ? BONUSES[factionId].values : {};
+// Бонусы, привязанные к вещам и перкам (bonus_def, bonus_rating, bonus_ad, perk.bonus_id) — не бонусы Семьи.
+const OWNED_BONUS = new Set([...Object.values(ORIGINAL_ITEMS).flatMap(i => [i.bonusDef, i.bonusRating, i.bonusAd]), ...Object.values(DB.perks || {}).map(p => p.bonusId)].filter(Boolean));
+// Бонусы Семьи по рейтингу (game.bonus с faction_id): «Бонус семьи …» (рейтинг 0), «Бонус … Рейт» (с 500), «Бонус новичков» и «Бонус Нов Рейт».
+export const familyBonuses = (factionId) => Object.values(BONUSES).filter(b => b.factionId === Number(factionId) && !OWNED_BONUS.has(b.bonusId) && Object.keys(b.values).length)
+  .sort((a, b) => a.rating - b.rating);
+// Ранг в Семье (game.rank): наибольший порог рейтинга, который боец набрал.
+export const rankOf = (factionId, rating = 0) => (DB.ranks || []).filter(r => r.factionId === Number(factionId) && r.rating <= rating).sort((a, b) => b.rating - a.rating)[0] || null;
 export const FAMILIES = [1, 2, 3, 4, 5].map(id => ({ ...FACTIONS[id], capital: CAPITALS[id], bonusValues: factionBonus(id) }));
 export const ALL_FACTIONS = FACTIONS;
 export const familyById = (id) => FACTIONS[id] || null;

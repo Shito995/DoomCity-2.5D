@@ -11,6 +11,7 @@ const src = (table, id) => `site_dump game.${table}#${id}`;
 // Вид предмета для игры — по полям оригинала (слот и навык), а не по названию.
 export function itemKind(i) {
   if (i.slot === 1000) return 'bag';
+  if (i.skill === 18 && i.slot === 310) return 'rod';                 // удочка: обе руки, наживка — как патрон
   if (i.skill === 6 && i.slot === 300) return 'drink';               // бутылки: лечат («Бухнуть»)
   if ((i.slot === 301 || i.slot === 310 || i.slot === 300) && i.attacks.length && i.skill >= 1 && i.skill <= 5) return 'weapon';
   if (i.skill === 7 && i.slot >= 1 && i.slot <= 9) return 'armor';

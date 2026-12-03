@@ -1,4 +1,4 @@
-import { CATALOG, FIST_ID, RULES } from '../../data/registry.js';
+import { CATALOG, FIST_ID, RULES, BONUSES, ATTACKS, SKILL_NAMES, SLOT_NAMES, MONSTERS, ALL_FACTIONS } from '../../data/registry.js';
 import { GameError } from '../errors.js';
 
 // Инвентарь и экипировка по модели оригинала (item_id из game.item, слоты из game.slot):
@@ -98,7 +98,7 @@ export class InventorySystem {
 
   give(c, item, n = 1, state = item.durability) {
     if (item.kind === 'weapon' && !item.heap) this._toHand(c, item, state);
-    else if (item.kind === 'armor') {
+    else if (item.kind === 'armor' || item.kind === 'bag') {
       if (c.wear[item.slot]) this.addToBag(c, c.wear[item.slot], 1, c.wearState?.[item.slot]);
       c.wear[item.slot] = item.id; c.wearState ||= {}; c.wearState[item.slot] = state;
     } else this.addToBag(c, item.id, n, state);
@@ -107,12 +107,12 @@ export class InventorySystem {
   // Надеть / взять в руку вещь из рюкзака.
   equipFromBag(c, id) {
     const item = CATALOG[id];
-    if (!item || !(item.kind === 'armor' || (R.handSlots.includes(item.slot) && item.attacks.length))) throw new GameError('CANT_EQUIP', 'Это не надеть');
+    if (!item || !(item.kind === 'armor' || item.kind === 'bag' || item.kind === 'rod' || (R.handSlots.includes(item.slot) && item.attacks.length))) throw new GameError('CANT_EQUIP', 'Это не надеть');
     if (!c.bag[id]) throw new GameError('NO_ITEM', 'Нет такого предмета');
     if (item.heap) { this._toHand(c, item, null); return; }           // стопка остаётся в рюкзаке, рука берёт из неё
     const state = c.bagState?.[id] ?? item.durability;
     this.takeFromBag(c, id);
-    if (item.kind === 'armor') this.give(c, item, 1, state); else this._toHand(c, item, state);
+    if (item.kind === 'armor' || item.kind === 'bag') this.give(c, item, 1, state); else this._toHand(c, item, state);
   }
 
   _unloadClip(c) {
@@ -137,6 +137,105 @@ export class InventorySystem {
   }
 
   isBroken(state, max) { return state < max * R.minItemStatePercent && state < R.minItemState; }
+
+  // ---------- место в сумке (Stage5Rules, EquipmentCalculator) ----------
+  // Вместимость: 5 + места надетой сумки (slot_add). Занято: стопка (heap) — 1 место, вещь — по месту на штуку.
+  bagCapacity(c) { const bag = CATALOG[c.wear?.[RULES.inventory.bagSlot]]; return Math.max(RULES.inventory.bagBase, RULES.inventory.bagBase + (bag?.slotAdd || 0)); }
+  bagUsed(c) { let n = 0; for (const [id, k] of Object.entries(c.bag || {})) { if (k <= 0) continue; n += CATALOG[id]?.heap ? 1 : k; } return n; }
+  // Сколько новых мест займёт добавление n штук предмета id (стопка, которая уже есть, места не берёт)
+  slotsFor(c, id, n = 1) { const it = CATALOG[id]; if (it?.heap) return c.bag?.[id] > 0 ? 0 : 1; return n; }
+  canFit(c, id, n = 1) { return this.bagUsed(c) + this.slotsFor(c, id, n) <= this.bagCapacity(c); }
+  assertFit(c, id, n = 1) { if (!this.canFit(c, id, n)) throw new GameError('BAG_FULL', 'НЕТ СВОБОДНОГО МЕСТА в сумке'); }
+
+  // «Снять» (item_list.tmpl): main — правая/обе руки, left — левая, номер — слот одежды. Снятое — в рюкзак.
+  unequip(c, slot) {
+    if (slot === 'main' || slot === 301 || slot === 310) {
+      if (!c.weapon) throw new GameError('EMPTY_SLOT', 'В руках ничего нет');
+      if (!CATALOG[c.weapon]?.heap) this.assertFit(c, c.weapon);
+      this._unequipMain(c); return;
+    }
+    if (slot === 'left' || slot === 300) {
+      if (!c.left) throw new GameError('EMPTY_SLOT', 'В левой руке ничего нет');
+      if (!CATALOG[c.left]?.heap) { this.assertFit(c, c.left); this.addToBag(c, c.left, 1, c.leftState); }
+      c.left = null; c.leftState = null; return;
+    }
+    const k = Number(slot);
+    if (!c.wear?.[k]) throw new GameError('EMPTY_SLOT', 'Слот пуст');
+    // снимаемая сумка уменьшает вместимость (InventoryService::unequip)
+    const capAfter = k === RULES.inventory.bagSlot ? RULES.inventory.bagBase : this.bagCapacity(c);
+    if (this.bagUsed(c) + 1 > capAfter) throw new GameError('BAG_FULL', 'НЕТ СВОБОДНОГО МЕСТА в сумке');
+    this.addToBag(c, c.wear[k], 1, c.wearState?.[k]);
+    delete c.wear[k]; delete c.wearState[k];
+  }
+
+  // «Выкинуть» (item_info.tmpl do_discard): из рюкзака; стопка — n штук, вещь — одна. Возвращает то, что легло на землю (game.loc_item).
+  discard(c, id, n = 1) {
+    const item = CATALOG[id], have = c.bag[id] || 0;
+    if (!item || !have) throw new GameError('NO_ITEM', 'Нет такого предмета');
+    n = Number(n);
+    if (!Number.isInteger(n) || n < 1 || n > have || (!item.heap && n !== 1 && item.kind !== 'ammo' && item.kind !== 'trophy')) throw new GameError('BAD_QTY', 'Неверное количество');
+    const state = c.bagState?.[id] ?? null;
+    this.takeFromBag(c, id, n);
+    return { itemId: item.id, n, state };
+  }
+
+  // Слоты экипировки для экрана инвентаря (порядок как на кукле персонажа).
+  static SLOTS = [1, 2, 7, 3, 6, 4, 5, 8, 9, 1000, 'main', 'left'];
+  slotsView(c) {
+    return InventorySystem.SLOTS.map(sl => {
+      const id = sl === 'main' ? c.weapon : sl === 'left' ? c.left : c.wear?.[sl];
+      const it = id ? CATALOG[id] : null;
+      const state = sl === 'main' ? c.weaponState : sl === 'left' ? c.leftState : c.wearState?.[sl];
+      const name = sl === 'main' ? 'Правая рука' : sl === 'left' ? 'Левая рука' : SLOT_NAMES[sl] || String(sl);
+      return { slot: sl, slotName: name.replace(/^слот /, ''), item: it ? { id: it.id, name: it.name, kind: it.kind, state: it.heap ? null : state, max: it.durability || null,
+        n: it.heap ? c.bag[it.id] || 0 : null, works: this.validEquipped(c).some(v => v.item.id === it.id) } : null };
+    });
+  }
+
+  // Карточка предмета (item_info2.tmpl): описание, класс, требования, урон/броня/дальность, вес, прочность, обойма,
+  // типы атак, бонусы (bonus_def, bonus_rating — с рейтингом, bonus_ad — за подгонку), Семья, пол, с кого падает.
+  card(c, id, state = null) {
+    const it = CATALOG[id];
+    if (!it) throw new GameError('NO_ITEM', 'Нет такого предмета');
+    const bonus = (bid) => BONUSES[bid] ? { rating: BONUSES[bid].rating || 0, values: BONUSES[bid].values } : null;
+    const ammo = it.needAmmoType ? Object.values(CATALOG).filter(a => a.kind === 'ammo' && a.ammoType === it.needAmmoType).map(a => a.name) : [];
+    const drops = Object.values(MONSTERS).flatMap(m => (m.drops || []).filter(d => d.itemId === it.id).map(d => ({ mob: m.name, lvl: m.lvl, p: d.p }))).slice(0, 8);
+    const out = { id: it.id, name: it.name, about: it.short || '', kind: it.kind, skill: it.skill ? SKILL_NAMES[it.skill] : null, slot: it.slot, slotName: SLOT_NAMES[it.slot] || null,
+      minLevel: it.minLevel, dam: it.dam, def: it.def, range: it.range, weight: it.weight, cost: it.cost, durability: it.durability || null,
+      state: state ?? (it.heap ? null : this._stateOf(c, it.id)), heap: !!it.heap, clip: it.needAmmoNum || 0, ammo, ammoType: it.ammoType || 0,
+      attacks: (it.attacks || []).map(a => ATTACKS[a]).filter(Boolean).map(a => ({ title: a.title, ap: a.ap, shots: Math.max(1, a.ammo || 0), acc: a.acc, crit: a.crit, dam: a.dam, blast: a.blast || 0,
+        effects: Object.fromEntries(['stun', 'bleed', 'blind', 'drunk'].filter(k => a[k]).map(k => [k, a[k]])) })),
+      bonusDef: bonus(it.bonusDef), bonusRating: bonus(it.bonusRating), bonusAd: bonus(it.bonusAd),
+      faction: it.factionId > 0 ? ALL_FACTIONS[it.factionId]?.name || String(it.factionId) : null, sexId: it.sexId || 0, drops,
+      have: c.bag[it.id] || 0, levelOk: !(it.minLevel > c.lvl && c.lvl > 10) };   // EquipmentCalculator: выше уровня не работает, если уровень > 10
+    out.compare = this.compare(c, it);
+    return out;
+  }
+
+  _stateOf(c, id) {
+    if (c.weapon === id) return c.weaponState;
+    if (c.left === id) return c.leftState;
+    for (const [sl, x] of Object.entries(c.wear || {})) if (x === id) return c.wearState?.[sl];
+    return c.bagState?.[id] ?? null;
+  }
+
+  // Сравнение с надетым в том же слоте (руки: 301/310 — правая, 300 — левая).
+  compare(c, it) {
+    let curId = null;
+    if (it.kind === 'weapon' || [301, 310].includes(it.slot)) curId = it.slot === 300 ? c.left : c.weapon || FIST_ID;
+    else if (it.kind === 'armor') curId = c.wear?.[it.slot];
+    else if (it.slot === 300) curId = c.left;
+    const cur = curId ? CATALOG[curId] : null;
+    if (!cur || cur.id === it.id) return null;
+    const rows = [];
+    const num = (label, a, b, better = 1) => { if ((a || 0) !== (b || 0)) rows.push({ label, now: b || 0, item: a || 0, diff: +((a || 0) - (b || 0)).toFixed(2), better: Math.sign(((a || 0) - (b || 0)) * better) }); };
+    num('Урон', it.dam, cur.dam); num('Броня', it.def, cur.def); num('Дальность', it.range, cur.range); num('Вес', it.weight, cur.weight, -1);
+    num('Прочность', it.durability, cur.durability); num('Мин. уровень', it.minLevel, cur.minLevel, -1);
+    const bv = (x) => ({ ...(BONUSES[x.bonusDef]?.values || {}) });
+    const a = bv(it), b = bv(cur);
+    for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) num(k, a[k], b[k]);
+    return { with: { id: cur.id, name: cur.name }, rows };
+  }
 
   itemInfo(item) {
     let detail = '';
