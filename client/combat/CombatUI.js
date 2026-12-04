@@ -3,6 +3,7 @@ import { monsterVisual, itemIcon, mobIcon, MOB_PORTRAIT_URLS } from '../characte
 import { cardLink } from '../ui/ItemCard.js';
 import { eventText, calcText, effectsText } from './eventText.js';
 import { esc } from '../ui/Modal.js';
+import { SKILL_NAMES } from '../../data/registry.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -33,6 +34,8 @@ export class CombatUI {
       if (u) onSelectTarget(u.dataset.u);
     });
     $('bLogClose').onclick = () => { $('bLogFull').style.display = 'none'; };
+    $('bLogBtn').onclick = () => this.openLog();
+    $('bLogTog').onclick = () => { this.logOpen = !this.logOpen; this.drawLog(); };
     $('bMobInfo').addEventListener('click', () => { $('bMobInfo').style.display = 'none'; });
   }
 
@@ -48,13 +51,16 @@ export class CombatUI {
   }
 
   drawLog() {
-    $('bLogTog').textContent = this.logOpen ? '▾' : '▸';
-    $('blog').classList.toggle('open', this.logOpen);
-    $('blog').innerHTML = (this.logOpen ? this.logLines : this.logLines.slice(0, 1)).map(x => `<div>${esc(x)}</div>`).join('');
+    // журнал боя: новые строки внизу; свёрнут — 4 строки, развёрнут — 12 с прокруткой
+    $('bLogTog').textContent = this.logOpen ? '▾' : '▴';
+    $('bChat').classList.toggle('open', this.logOpen);
+    const lines = this.logLines.slice(0, this.logOpen ? 40 : 4).reverse();
+    $('blog').innerHTML = lines.map((x, i) => `<div class="${typeof x === 'object' ? x.cls : ''} ${i === lines.length - 1 ? 'new' : ''}">${esc(typeof x === 'object' ? x.text : x)}</div>`).join('');
+    $('blog').scrollTop = $('blog').scrollHeight;
   }
 
-  show() { this.root.style.display = 'flex'; this.logLines = []; this.full = []; this.showAll = false; $('blog').innerHTML = ''; document.body.classList.add('fighting'); }
-  hide() { this.root.style.display = 'none'; $('bLogFull').style.display = 'none'; $('bMobInfo').style.display = 'none'; document.body.classList.remove('fighting'); }
+  show() { this.root.style.display = 'flex'; $('bChat').style.display = 'block'; this.logLines = []; this.full = []; this.showAll = false; $('blog').innerHTML = ''; document.body.classList.add('fighting'); }
+  hide() { this.root.style.display = 'none'; $('bChat').style.display = 'none'; $('bLogFull').style.display = 'none'; $('bMobInfo').style.display = 'none'; document.body.classList.remove('fighting'); }
 
   // Короткая строка — в ленту под панелью; всё (с расчётами) — в полный журнал.
   event(ev, nameOf) {
@@ -62,12 +68,28 @@ export class CombatUI {
     const text = eventText(ev, nameOf);
     const calc = calcText(ev, nameOf);
     if (text || calc) this.full.push({ text: text || ({ skillGain: '📈 рост навыка', itemWear: '🔧 износ', move: `👣 ${nameOf(ev.unitId)} перемещается`, wait: `⏳ ${nameOf(ev.unitId)} ждёт` }[ev.type] || ev.type), calc });
+    if (ev.type === 'victory') { this.victory(ev); return; }
     if (text) this.log(text);
+  }
+  // Итог победы — отдельными строками: каждый навык и каждая находка (а не одна сумма)
+  victory(ev) {
+    const L = ev.loot || {}, sk = L.skillsAwarded || L.skills || {};
+    const lines = [{ text: '🏆 ПОБЕДА!' + (L.night > 1 ? ' Ночью навыки растут ×2.' : ''), cls: 'win' }];
+    for (const [id, v] of Object.entries(sk)) if (v > 0) lines.push({ text: `📈 ${SKILL_NAMES[id] || 'Навык ' + id} +${(+v).toFixed(3)}`, cls: 'gain' });
+    const items = {};
+    for (const it of L.items || []) items[it.name] = (items[it.name] || 0) + (it.amount || 1);
+    for (const [n, k] of Object.entries(items)) lines.push({ text: `🎒 Найдено: ${n}${k > 1 ? ` (${k} шт.)` : ''}`, cls: 'loot' });
+    for (const it of L.lost || []) lines.push({ text: `⚠ Не влезло в сумку: ${it.name}${it.amount > 1 ? ` (${it.amount} шт.)` : ''}`, cls: 'lost' });
+    if (lines.length === 1) lines.push({ text: 'Навыки не выросли, добычи нет.', cls: '' });
+    for (const l of lines) { this.full.push({ text: l.text }); this.logLines.unshift(l); }
+    this.logLines = this.logLines.slice(0, 40);
+    this.logOpen = true;
+    this.drawLog();
   }
   log(text) {
     if (!text) return;
     this.logLines.unshift(text);
-    this.logLines = this.logLines.slice(0, 6);
+    this.logLines = this.logLines.slice(0, 40);
     this.drawLog();
   }
   openLog() {

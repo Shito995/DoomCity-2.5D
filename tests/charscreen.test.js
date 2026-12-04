@@ -71,3 +71,17 @@ describe('0.15.0: внешность героя', () => {
     expect(saved.char).toMatchObject({ name: 'Hek', sexId: 2, lookSet: true });
   });
 });
+
+describe('0.15.1: сумка надевается', () => {
+  it('вещь слота 1000 можно надеть, вместимость растёт на slot_add', async () => {
+    const ad = new LocalGameAdapter({ seed: 4 }), api = new GameAPI(ad), c = ad.engine.char;
+    await api.init();
+    const bag = Object.values((await import('../data/registry.js')).CATALOG).find(i => i.slot === 1000 && (i.minLevel || 0) <= c.lvl);
+    ad.engine.inv.addToBag(c, bag.id, 1);
+    const inv = (await api.getInventory()).data.inventory;
+    expect(inv.bag.find(b => b.id === bag.id).canEquip).toBe(true);
+    const r = await api.equipItem(bag.id);
+    expect(r.ok).toBe(true);
+    expect((await api.getInventory()).data.inventory.bagCapacity).toBe(5 + (bag.slotAdd || 0));
+  });
+});

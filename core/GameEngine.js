@@ -246,7 +246,7 @@ export class GameEngine {
     return { inventory: {
       slots: this.inv.slotsView(c),
       bag: this.inv.bagList(c).map(({ item, n, state }) => ({ id: item.id, name: item.name, kind: item.kind, n, slot: item.slot, heap: !!item.heap, state: item.heap ? null : state ?? null, max: item.durability || null,
-        weight: +((item.weight || 0) * n).toFixed(2), canEquip: item.kind === 'armor' || (RULES.combat.handSlots.includes(item.slot) && item.attacks.length > 0), hands: RULES.combat.handSlots.includes(item.slot) })),
+        weight: +((item.weight || 0) * n).toFixed(2), canEquip: item.kind === 'armor' || item.kind === 'bag' || item.kind === 'rod' || (RULES.combat.handSlots.includes(item.slot) && item.attacks.length > 0), hands: RULES.combat.handSlots.includes(item.slot) })),
       weight: d.weight, maxWeight: d.maxWeight, overweight: d.weight > d.maxWeight, armor: d.armorBase, money: c.money,
       bagUsed: this.inv.bagUsed(c), bagCapacity: this.inv.bagCapacity(c), bagMax: this.inv.bagCapacityMax(),
       weapon: { id: w.id, clip: c.clip, clipMax: this.inv.clipMax(w), ammo: this.inv.ammoCount(c, w), clipAmmo: c.clipAmmo ? CATALOG[c.clipAmmo]?.name : null },
