@@ -1,0 +1,3 @@
+Quaternius — Downtown City MegaKit (Standard), CC0 1.0 (https://quaternius.com).
+streets.glb — дороги, перекрёстки, тротуары, переход, люк, водосток, столбик, клумба;
+из glTF (Godot): без карт нормалей/ORM и цвета вершин, текстуры 1024 WebP, сжато (quantize).

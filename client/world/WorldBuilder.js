@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { tex } from '../engine/textures.js';
 import { chunkOrigin } from '../../core/world/ChunkCoords.js';
 import { treeModel } from './TreeKit.js';
+import { kitModel } from './StreetKit.js';
 
 // Строит 3D-группу чанка из ДАННЫХ чанка (data/chunks или ответ сервера).
 // Размеры препятствий для логики берутся из тех же данных, а не из этих мешей.
@@ -41,7 +42,11 @@ export function buildChunk(def) {
     m.rotation.x = -Math.PI / 2; m.position.set(p.x, p.y ?? y, p.z); m.receiveShadow = true; group.add(m); return m;
   };
   for (const g of def.grounds || []) plane(g, 0);
-  for (const r of def.roads || []) plane(r, 0.02);
+  // дорога: модель из набора (kit), если загружен; иначе простая плоскость с текстурой
+  for (const r of def.roads || []) {
+    const k = r.kit && kitModel(r);
+    if (k) group.add(k); else if (r.tex) plane(r, 0.02);
+  }
 
   if (def.dashes) {
     const dash = M({ color: 0xb89a3a });
@@ -59,6 +64,7 @@ export function buildChunk(def) {
   for (const b of def.buildings || []) makeBuilding(b, group, out, o);
   for (const p of def.props || []) makeProp(p, group, out, def);
   for (const d of def.decor || []) {
+    if (d.type === 'kit') { const k = kitModel(d); if (k) group.add(k); continue; }   // люк, водосток, столбик, переход
     if (d.type === 'gateBar') {
       const bar = new THREE.Mesh(new THREE.BoxGeometry(d.w, 0.4, 0.4), M({ map: tex('tex_rust', 2, 1) }));
       bar.position.set(d.x, d.y, d.z); bar.castShadow = true; group.add(bar);

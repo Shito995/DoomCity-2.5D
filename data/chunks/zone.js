@@ -113,7 +113,6 @@ function cellDef(key, cell) {
     roads: [], buildings: [], props: [], decor: [], signs: [],
     spawns: cell.popId ? { popId: cell.popId, rect: { x0: -32, x1: 32, z0: -22, z1: 22 } } : null };
   if (settled) def.roads.push({ tex: 'tex_sidewalk', x: 0, z: -1, w: 58, d: 40, rx: 12, ry: 8, y: 0.02 });
-  if (B.road) def.roads.push({ tex: 'tex_asphalt', x: 0, z: 0, w: 80, d: 14, rx: 16, ry: 3, y: 0.03, color: 0x8a8a8a }, { tex: 'tex_asphalt', x: 0, z: 0, w: 12, d: 56, rx: 3, ry: 11, y: 0.03, color: 0x8a8a8a });
   if (B.deck) def.roads.push({ tex: 'tex_concrete', x: 0, z: 0, w: 80, d: 16, rx: 16, ry: 3, y: 0.3, color: 0x9a9088 });
   // Табличка с названием рисуется на самой постройке (WorldBuilder) -- второй не нужно.
   layoutBuildings(blds.length).forEach((slot, i) => {
@@ -122,11 +121,38 @@ function cellDef(key, cell) {
     def.buildings.push({ buildingId: b.bId, name: b.name, type: b.type, x, z, w, d, h: L.h, tex: L.tex, ruined: !!L.ruined,
       door: { x, z: z + front * (d / 2 + 0.4) } });
   });
+  if (B.road) streetCross(def);
   if (B.deck) {
     // мост: по воде идти нельзя, только по настилу
     def.decor.push({ type: 'waterEdge', z0: -28, z1: -8 }, { type: 'waterEdge', z0: 8, z1: 28 });
   }
   return scatter(def, cell.x * 1000 + cell.y, 0, B);
+}
+
+// Улица (0.17.0): перекрёсток в центре и 4 дороги к краям клетки из плиток набора (roads[].kit).
+// Плитка с домом под ней не кладётся. У каждой плитки есть запасной вид (tex, w, d) — простая плоскость,
+// если набор моделей не загрузился. Тот же формат будет у ручной расстановки через админку.
+// Только графика: проходимость не меняется (тротуар и дорога — не препятствия).
+const ROAD = { tex: 'tex_asphalt', rx: 1, ry: 3, y: 0.03, color: 0x8a8a8a };
+const CROSS = 12.33, ROAD_W = 18;   // половина перекрёстка, ширина дороги с тротуарами
+export function streetCross(def) {
+  const hit = (x, z, w, d) => def.buildings.some(b => Math.abs(b.x - x) < (b.w + w) / 2 - 0.2 && Math.abs(b.z - z) < (b.d + d) / 2 - 0.2);
+  const put = (e) => { e.rx = Math.max(1, Math.round(e.w / 6)); e.ry = Math.max(1, Math.round(e.d / 6)); if (!hit(e.x, e.z, e.w, e.d)) def.roads.push({ ...ROAD, ...e }); return !hit(e.x, e.z, e.w, e.d); };
+  put({ kit: 'Street_4WayIntersection', x: 0, z: 0, w: CROSS * 2, d: CROSS * 2 });
+  const arm = (from, to, n, horiz, sign) => {
+    const len = (to - from) / n;
+    for (let k = 0; k < n; k++) {
+      const c = +(sign * (from + len * (k + 0.5))).toFixed(3);
+      const ok = horiz ? put({ kit: 'Street_4Lane', x: c, z: 0, sx: +(len / 6).toFixed(4), w: len, d: ROAD_W })
+                       : put({ kit: 'Street_4Lane', x: 0, z: c, rot: +(Math.PI / 2).toFixed(4), sx: +(len / 6).toFixed(4), w: ROAD_W, d: len });
+      if (ok && k === 1) def.decor.push(horiz ? { type: 'kit', kit: 'Prop_ManholeCover', x: c, z: sign * 3 } : { type: 'kit', kit: 'Prop_ManholeCover', x: -3 * sign, z: c });
+      if (ok && k === n - 1) def.decor.push(horiz ? { type: 'kit', kit: 'Prop_Drain', x: c, z: 5.6 } : { type: 'kit', kit: 'Prop_Drain', x: 5.6, z: c });
+    }
+  };
+  arm(CROSS, 40, 5, true, 1); arm(CROSS, 40, 5, true, -1);
+  arm(CROSS, 28, 3, false, 1); arm(CROSS, 28, 3, false, -1);
+  // столбики на углах перекрёстка
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) if (!hit(sx * 10.6, sz * 10.6, 1, 1)) def.decor.push({ type: 'kit', kit: 'Prop_Bollard', x: sx * 10.6, z: sz * 10.6 });
 }
 
 // Камни, деревья и бочки — детерминированно (seed = клетка), чтобы клиент и логика видели один мир.

@@ -2,6 +2,7 @@ import { RenderEngine } from './engine/RenderEngine.js';
 import { Input } from './engine/Input.js';
 import { preloadTextures } from './engine/textures.js';
 import { loadTrees } from './world/TreeKit.js';
+import { loadStreets } from './world/StreetKit.js';
 import { ChunkManager } from './world/ChunkManager.js';
 import { Ambient } from './world/Ambient.js';
 import { PlayerController } from './characters/PlayerController.js';
@@ -37,7 +38,7 @@ export class GameClient {
 
   async start() {
     const api = this.api;
-    await Promise.all([preloadTextures(), Promise.race([loadTrees(), new Promise(r => setTimeout(r, 8000))])]);   // деревья — до первой клетки (не дольше 8 с)
+    await Promise.all([preloadTextures(), Promise.race([Promise.all([loadTrees(), loadStreets()]), new Promise(r => setTimeout(r, 8000))])]);   // деревья и дороги — до первой клетки (не дольше 8 с)
     const render = this.render = new RenderEngine(document.body);
     applyUiArt();   // рамки и текстуры из assets/ui-art, если нарисованы
     const hud = this.hud = new Hud({

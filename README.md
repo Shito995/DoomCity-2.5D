@@ -30,6 +30,7 @@ npm run build:standalone-dev  # один файл dist-standalone-dev/index.html
 ## Сторонние ресурсы
 `assets/models/hero/` — Quaternius «Universal Base Characters» и «Universal Animation Library» [Standard], лицензия CC0 1.0 (свободно, без указания автора).
 `assets/models/trees.glb` — Quaternius «Textured Stylized Trees», CC0 1.0.
+`assets/models/streets.glb` — Quaternius «Downtown City MegaKit», CC0 1.0.
 
 ## Структура
 ```
