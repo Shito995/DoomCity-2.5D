@@ -157,29 +157,42 @@ export class HeroAvatar {
   }
 
   // Поза: ph — фаза шага, moving — идёт ли; плюс дыхание
-  pose(ph, moving) {
-    if (!this.ready) return;
+  pose(ph, moving) { if (this.ready) this._pose(ph, moving); }
+  _pose(ph, moving) {
     this.t = performance.now() / 1000;
     const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
-    const s = moving ? Math.sin(ph) : 0, br = Math.sin(this.t * 1.7);
+    // 0.15.5: бег (скорость героя 5.4 м/с): шаг ±0.75 рад; колено сгибается у ноги, которая идёт вперёд (cos > 0);
+    // рука — противоположно ноге, локти согнуты; корпус чуть наклонён вперёд. Знаки: поворот −X — вперёд, +X колена — назад.
+    const s = moving ? Math.sin(ph) : 0, c = moving ? Math.cos(ph) : 0, br = Math.sin(this.t * 1.7);
     const sL = this.sideL, down = 1.3 + (moving ? 0 : br * 0.02);
-    const armSwing = moving ? s * 0.55 : Math.sin(this.t * 0.6) * 0.03;
-    // руки вниз (из позы «Т»), лёгкий изгиб в локтях, мах при ходьбе
-    this._rot('upperarm_l', [[Z, -sL * down], [X, -armSwing]]);
-    this._rot('upperarm_r', [[Z, sL * down], [X, armSwing]]);
-    this._rot('lowerarm_l', [[X, -0.25 - (moving ? Math.max(0, -s) * 0.3 : 0)]]);
-    this._rot('lowerarm_r', [[X, -0.25 - (moving ? Math.max(0, s) * 0.3 : 0)]]);
-    if (this.swing) this._rot('upperarm_r', [[Z, sL * (down - this.swing * 0.6)], [X, -this.swing * 1.7]]);   // удар в бою (RenderEngine.lunge)
-    // ноги
-    this._rot('thigh_l', [[X, moving ? -s * 0.55 : 0]]);
-    this._rot('thigh_r', [[X, moving ? s * 0.55 : 0]]);
-    this._rot('calf_l', [[X, moving ? Math.max(0, s) * 0.7 : 0]]);
-    this._rot('calf_r', [[X, moving ? Math.max(0, -s) * 0.7 : 0]]);
-    // корпус: дыхание и покачивание
-    this._rot('spine_02', [[X, br * 0.012], [Y, moving ? s * 0.08 : 0]]);
-    this._rot('Head', [[Y, moving ? -s * 0.05 : Math.sin(this.t * 0.4) * 0.06]]);
-    if (this.bones.pelvis) this.model.position.y = moving ? Math.abs(Math.cos(ph)) * 0.04 : 0;
-    this._alignSockets();
+    const armSwing = moving ? s * 0.6 : Math.sin(this.t * 0.6) * 0.03;
+    const elbow = moving ? -1.05 : -0.25;
+    // руки вниз (из позы «Т»), локти, мах при беге (левая рука — назад, когда левая нога вперёд)
+    this._rot('upperarm_l', [[Z, -sL * (down - (moving ? 0.12 : 0))], [X, armSwing]]);
+    this._rot('upperarm_r', [[Z, sL * (down - (moving ? 0.12 : 0))], [X, -armSwing]]);
+    // локоть: в позе покоя («Т») предплечье лежит вдоль X, поэтому сгиб «вперёд» — поворот вокруг Y (знак — по стороне руки)
+    this._rot('lowerarm_l', [[Y, sL * elbow]]);
+    this._rot('lowerarm_r', [[Y, -sL * elbow]]);
+    if (this.aim) { this._rot('upperarm_r', [[Z, sL * (down - this.aim * 0.15)], [X, -this.aim * 1.45]]); this._rot('lowerarm_r', [[Y, 0]]); }   // выстрел: рука вперёд
+    if (this.swing) { this._rot('upperarm_r', [[Z, sL * (down - this.swing * 0.5)], [X, -this.swing * 1.35]]); this._rot('lowerarm_r', [[Y, -sL * (-0.25 - this.swing * 0.4)]]); }   // удар в бою (RenderEngine.lunge)
+    // кисти: правая сжата в кулак (держит оружие), левая чуть согнута. В позе «Т» пальцы лежат вдоль X ладонью вниз —
+    // сгиб к ладони — поворот вокруг Z (знак по стороне руки). Кости пальцев ищем один раз.
+    if (!this.fingers) this.fingers = Object.keys(this.bones).filter(n => /^(index|middle|ring|pinky)_0[123]_[lr]$/.test(n));
+    for (const n of this.fingers) {
+      const right = n.endsWith('_r'), side = right ? -sL : sL, j = +n.match(/_0(\d)_/)[1];
+      const curl = right ? [0, 1.2, 1.35, 0.9][j] : [0, 0.35, 0.45, 0.3][j];
+      this._rot(n, [[Z, -side * curl]]);
+    }
+    // ноги: бедро вперёд/назад, колено сгибается при выносе ноги вперёд
+    this._rot('thigh_l', [[X, -s * 0.75]]);
+    this._rot('thigh_r', [[X, s * 0.75]]);
+    this._rot('calf_l', [[X, moving ? 0.15 + Math.max(0, c) * 1.1 : 0]]);
+    this._rot('calf_r', [[X, moving ? 0.15 + Math.max(0, -c) * 1.1 : 0]]);
+    // корпус: наклон при беге, дыхание, поворот плеч в такт
+    this._rot('spine_01', [[X, moving ? 0.14 : 0]]);
+    this._rot('spine_02', [[X, br * 0.012], [Y, moving ? -s * 0.12 : 0]]);
+    this._rot('Head', [[X, moving ? -0.1 : 0], [Y, moving ? s * 0.06 : Math.sin(this.t * 0.4) * 0.06]]);
+    if (this.bones.pelvis) this.model.position.y = moving ? Math.abs(Math.sin(ph)) * 0.05 - 0.03 : 0;   // подпрыгивание на шаге
   }
 
   // Одежда по надетым вещам: { shirt: 0xRRGGBB|null, pants, boots, gloves }
@@ -239,13 +252,17 @@ export class HeroAvatar {
   _socket(boneName) {
     const bone = this.bones[boneName], h = new THREE.Group();
     bone.add(h); this.sockets.push({ h, bone });
+    this._alignSocket(h, bone);
     return h;
   }
-  _alignSockets() {
-    if (!this.sockets.length) return;
+  // 0.15.5: гнездо выравнивается ОДИН раз — в позе покоя; дальше вещь двигается вместе с костью (кистью, головой)
+  _alignSocket(h, bone) {
+    const swing = this.swing, aim = this.aim; this.swing = 0; this.aim = 0;
+    this._pose(0, false);
     this.model.updateMatrixWorld(true);
-    const qm = this.model.getWorldQuaternion(new THREE.Quaternion()), qb = new THREE.Quaternion();
-    for (const { h, bone } of this.sockets) h.quaternion.copy(bone.getWorldQuaternion(qb).invert().multiply(qm));
+    const qm = this.model.getWorldQuaternion(new THREE.Quaternion());
+    h.quaternion.copy(bone.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(qm));
+    this.swing = swing; this.aim = aim;
   }
 
   // Оружие в правой руке: mesh из weaponMesh() (models.js) — его координаты даны от плеча, кисть на y = −0.74
@@ -256,10 +273,9 @@ export class HeroAvatar {
     if (!mesh) return;
     const h = this.weapon = this._socket('hand_r');
     h.position.set(0, 0.06, 0);
-    mesh.rotation.x += 0.45;   // остриём вперёд-вниз, как держат в опущенной руке
+    mesh.rotation.x += 0.35;   // остриём вперёд-вниз, как держат в опущенной руке
     mesh.position.y += 0.74; mesh.position.multiplyScalar(0.9);
     h.add(mesh);
-    this._alignSockets();
   }
 
   // Шлем и рюкзак — простые формы на костях (цвет — по картинке вещи)
@@ -276,7 +292,6 @@ export class HeroAvatar {
     m.castShadow = true; h.add(m);
     h.userData.mat = mat;
     this.extras[kind] = h;
-    this._alignSockets();
   }
 
   _dispose(o) { o.traverse(x => { if (x.isMesh) { x.geometry !== this.body?.geometry && x.geometry?.dispose?.(); } }); }

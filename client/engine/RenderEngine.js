@@ -212,6 +212,8 @@ export class RenderEngine {
     const from = a.position.clone(); from.y = 1.3;
     const to = b.position.clone(); to.y = 1.1;
     this.shotFx.visible = true;
-    return this.tween(0.16, k => this.shotFx.position.lerpVectors(from, to, k)).then(() => { this.shotFx.visible = false; });
+    const av = a.userData.avatar?.ready ? a.userData.avatar : null;   // 3D-герой поднимает руку с оружием
+    if (av) { const d = new THREE.Vector3().subVectors(b.position, a.position); a.rotation.y = Math.atan2(d.x, d.z); av.aim = 1; av.pose(0, false); }
+    return this.tween(0.16, k => this.shotFx.position.lerpVectors(from, to, k)).then(() => { this.shotFx.visible = false; if (av) setTimeout(() => { av.aim = 0; }, 250); });
   }
 }

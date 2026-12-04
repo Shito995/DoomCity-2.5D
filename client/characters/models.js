@@ -124,14 +124,34 @@ export function attachWeapon(model, weaponId) {
 export function weaponMesh(weaponId) {
   const kind = typeof weaponId === 'string' ? weaponId : itemVisual(weaponId)?.mesh;
   if (!kind) return null;
-  let m;
-  if (kind === 'club') { m = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.1, 6), M({ color: 0x6a5a4a, metalness: 0.5 })); m.rotation.x = Math.PI / 2; m.position.set(0, -0.72, 0.35); }
-  else if (kind === 'knife') { m = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.45, 0.09), M({ color: 0xb8b8b8, metalness: 0.8, roughness: 0.35 })); m.rotation.x = Math.PI / 2; m.position.set(0, -0.72, 0.25); }
-  else if (kind === 'pistol') { m = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.14, 0.42), M({ color: 0x2a2a2a, metalness: 0.6 })); m.position.set(0, -0.72, 0.2); }
-  else if (kind === 'machete') { m = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.9, 0.14), M({ color: 0xc0c0c0, metalness: 0.8, roughness: 0.3 })); m.rotation.x = Math.PI / 2; m.position.set(0, -0.72, 0.4); }
-  else { m = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.15, 1), M({ color: 0x2a2a2a, metalness: 0.6 })); m.position.set(0, -0.72, 0.35); }
-  m.castShadow = true;
-  return m;
+  // 0.15.5: оружие из нескольких частей (рукоять, клинок/ствол); длинная ось — вперёд (+Z), рукоять у кисти
+  const g = new THREE.Group();
+  const part = (geo, mat, x, y, z, rx = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.x = rx; m.castShadow = true; g.add(m); return m; };
+  const steel = M({ color: 0xb8bcc0, metalness: 0.85, roughness: 0.3 }), dark = M({ color: 0x26282a, metalness: 0.6, roughness: 0.45 });
+  const wood = M({ color: 0x5a3a22, roughness: 0.8 }), tape = M({ color: 0x3a3028, roughness: 0.95 });
+  if (kind === 'knife') {
+    part(new THREE.BoxGeometry(0.035, 0.03, 0.11), tape, 0, 0, 0.0);                        // обмотанная рукоять
+    part(new THREE.BoxGeometry(0.012, 0.045, 0.22), steel, 0, 0.004, 0.16);                 // клинок
+    part(new THREE.BoxGeometry(0.012, 0.02, 0.05), steel, 0, 0.012, 0.29, 0.45);            // острие
+  } else if (kind === 'machete') {
+    part(new THREE.BoxGeometry(0.035, 0.03, 0.13), wood, 0, 0, 0);
+    part(new THREE.BoxGeometry(0.012, 0.07, 0.5), steel, 0, 0.01, 0.31);
+  } else if (kind === 'club') {
+    part(new THREE.CylinderGeometry(0.025, 0.025, 0.75, 6), M({ color: 0x6a5a4a, metalness: 0.5, roughness: 0.6 }), 0, 0, 0.3, Math.PI / 2);   // арматура
+    for (const z of [0.1, 0.25, 0.4, 0.55]) part(new THREE.TorusGeometry(0.027, 0.006, 4, 8), dark, 0, 0, z);
+  } else if (kind === 'pistol') {
+    part(new THREE.BoxGeometry(0.035, 0.11, 0.05), dark, 0, -0.04, 0.0, -0.25);             // рукоять
+    part(new THREE.BoxGeometry(0.04, 0.05, 0.22), dark, 0, 0.02, 0.07);                     // затвор
+    part(new THREE.CylinderGeometry(0.01, 0.01, 0.05, 6), steel, 0, 0.025, 0.2, Math.PI / 2);   // ствол
+  } else {   // ружьё / дробовик / самопал (две руки)
+    part(new THREE.BoxGeometry(0.05, 0.09, 0.3), wood, 0, -0.02, -0.12);                    // приклад
+    part(new THREE.BoxGeometry(0.05, 0.06, 0.22), dark, 0, 0.01, 0.13);                     // коробка
+    part(new THREE.CylinderGeometry(0.016, 0.016, 0.5, 8), dark, 0, 0.03, 0.47, Math.PI / 2);   // ствол
+    part(new THREE.BoxGeometry(0.045, 0.045, 0.16), wood, 0, -0.01, 0.34);                  // цевьё
+  }
+  // для простой модели: кисть опущенной руки на y = −0.74 от плеча
+  g.position.set(0, -0.72, kind === 'knife' ? 0.08 : 0.06);
+  return g;
 }
 
 export function makeMonsterModel(type) {
