@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { tex } from '../engine/textures.js';
 import { chunkOrigin } from '../../core/world/ChunkCoords.js';
+import { treeModel } from './TreeKit.js';
 
 // Строит 3D-группу чанка из ДАННЫХ чанка (data/chunks или ответ сервера).
 // Размеры препятствий для логики берутся из тех же данных, а не из этих мешей.
@@ -56,7 +57,7 @@ export function buildChunk(def) {
   }
 
   for (const b of def.buildings || []) makeBuilding(b, group, out, o);
-  for (const p of def.props || []) makeProp(p, group, out);
+  for (const p of def.props || []) makeProp(p, group, out, def);
   for (const d of def.decor || []) {
     if (d.type === 'gateBar') {
       const bar = new THREE.Mesh(new THREE.BoxGeometry(d.w, 0.4, 0.4), M({ map: tex('tex_rust', 2, 1) }));
@@ -133,7 +134,7 @@ function makeBuilding(b, group, out, origin) {
   }
 }
 
-function makeProp(p, group, out) {
+function makeProp(p, group, out, def = {}) {
   switch (p.type) {
     case 'car': {
       const g = new THREE.Group();
@@ -168,6 +169,8 @@ function makeProp(p, group, out) {
       break;
     }
     case 'tree': {
+      const model = treeModel(def.biome, p.x, p.z);   // 0.16.0: модель из набора деревьев (CC0)
+      if (model) { group.add(model); break; }
       const mat = M({ color: 0x2e2218 }); const g = new THREE.Group();
       const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.3, 3.4, 6), mat); tr.position.y = 1.7; g.add(tr);
       for (let i = 0; i < 4; i++) { const br = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.1, 1.6, 5), mat); br.position.set(0, rnd(2, 3.2), 0); br.rotation.set(rnd(0.5, 1.1), Math.random() * 6, 0); br.translateY(0.7); g.add(br); }
@@ -195,6 +198,7 @@ function makeProp(p, group, out) {
 
 export function disposeGroup(group) {
   group.traverse(o => {
+    if (o.userData?.shared) return;   // деревья из набора: общие для всех клеток
     if (o.geometry) o.geometry.dispose();
     const mats = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
     for (const m of mats) { m.map?.dispose(); m.dispose(); }

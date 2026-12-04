@@ -1,0 +1,2 @@
+Quaternius — Textured Stylized Trees (May 2020), CC0 1.0 (https://quaternius.com). trees.glb — 20 деревьев
+(обычные, сосны, берёзы, сухие, мёртвые берёзы), сконвертированы из OBJ (obj2gltf), текстуры 512 WebP, сжато (quantize).
