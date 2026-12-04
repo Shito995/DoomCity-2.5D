@@ -22,15 +22,18 @@ export class InventoryTab {
     const r = await this.api.getInventory();
     if (!r.ok) { this.toast(r.error.message); return false; }
     this.inv = r.data.inventory;
-    this.body = body;
-    if (!body.querySelector('.eq')) {
-      body.innerHTML = `<div class="eq"><div class="eqcol" id="eqL"></div><div class="eqstage"><div class="eqhint">Поверни пальцем</div></div><div class="eqcol" id="eqR"></div></div>
+    // Все обработчики вешаются на свой корневой блок (.invroot): он пропадает вместе с вкладкой, и старые
+    // обработчики не остаются на общем .csbody (иначе при повторном открытии «залипал» значок перетаскивания).
+    if (!this.body?.isConnected || !body.contains(this.body)) {
+      body.innerHTML = '<div class="invroot"></div>';
+      this.body = body.firstElementChild;
+      this.body.innerHTML = `<div class="eq"><div class="eqcol" id="eqL"></div><div class="eqstage"><div class="eqhint">Поверни пальцем</div></div><div class="eqcol" id="eqR"></div></div>
         <div class="eqbar"></div>
         <div class="bagp mframe"><div class="baghead"><b>Сумка</b><span class="bagn"></span><span class="vsw"><button data-view="grid" title="Сеткой">${uiIcon('view_grid')}</button><button data-view="list" title="Списком">${uiIcon('view_list')}</button></span></div>
         <div class="bagf"></div><div class="bagcells"></div><div class="bagact"></div><div class="ground"></div></div>`;
       this.preview?.dispose();
-      try { this.preview = new HeroPreview(body.querySelector('.eqstage')); } catch { this.preview = null; }   // нет WebGL — без модели
-      this._bind(body);
+      try { this.preview = new HeroPreview(this.body.querySelector('.eqstage')); } catch { this.preview = null; }   // нет WebGL — без модели
+      this._bind(this.body);
     }
     this._fill();
     return true;
@@ -148,6 +151,7 @@ export class InventoryTab {
     return out;
   }
   cardForBag(id) {
+    this._ghostCleanup?.();
     const it = this.inv.bag.find(b => b.id === id);
     if (!it) return;
     openItemCard(this.api, id, { state: it.state, toast: this.toast, actions: this.bagActions(it), onAction: (a) => {
@@ -158,6 +162,7 @@ export class InventoryTab {
   }
 
   slotTap(k) {
+    this._ghostCleanup?.();
     const key = isNaN(+k) ? k : Number(k), s = this.inv.slots.find(x => String(x.slot) === String(k)), it = s?.item;
     if (!it) {   // пустой слот: подсветить в сумке то, что сюда надевается
       const want = (b) => b.canEquip && (key === 'main' ? b.hands && b.slot !== 300 : key === 'left' ? b.slot === 300 : b.slot === key);
@@ -186,7 +191,9 @@ export class InventoryTab {
   _bindDrag(root) {
     let st = null;
     const pt = (e) => ({ x: e.clientX, y: e.clientY });
+    this._ghostCleanup = () => { if (st?.ghost) st.ghost.remove(); document.querySelectorAll('.dghost').forEach(g => g.remove()); clearTimeout(st?.timer); st = null; };
     const begin = () => {
+      if (!root.isConnected) { st = null; return; }
       st.active = true;
       const g = st.ghost = document.createElement('div');
       g.className = 'dghost'; g.innerHTML = st.src.querySelector('.ipic')?.outerHTML || '';
@@ -202,6 +209,12 @@ export class InventoryTab {
       if (st?.active) {
         st.ghost?.remove(); st.src.classList.remove('dragging'); root.classList.remove('drag-bag', 'drag-slot');
         this._dragJustEnded = true; setTimeout(() => { this._dragJustEnded = false; }, 50);
+        const still = Math.hypot(st.p.x - st.p0.x, st.p.y - st.p0.y) < 12;
+        if (drop && still) {   // долгое нажатие без движения — как обычное нажатие: открыть карточку
+          const src = st; st = null;
+          if (src.from === 'slot') this.slotTap(src.slot); else this.cardForBag(src.id);
+          return;
+        }
         if (drop) {
           const el = document.elementFromPoint(st.p.x, st.p.y);
           if (st.from === 'bag' && el?.closest('.eslot, .eqstage')) {
@@ -231,5 +244,5 @@ export class InventoryTab {
     root.addEventListener('touchmove', (e) => { if (st?.active) e.preventDefault(); }, { passive: false });
   }
 
-  dispose() { this._unbind?.(); this.preview?.dispose(); this.preview = null; this.body = null; }
+  dispose() { this._unbind?.(); this._ghostCleanup?.(); this.preview?.dispose(); this.preview = null; this.body = null; }
 }

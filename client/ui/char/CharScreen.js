@@ -35,8 +35,12 @@ export class CharScreen {
     document.body.classList.add('cs-open');
     this.el.querySelector('.cshd').innerHTML = headerHtml(this.api.player);
     this.el.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
-    const body = this.el.querySelector('.csbody');
-    if (!this.cur) { body.innerHTML = '<div class="csload">Загрузка…</div>'; body.scrollTop = 0; this.cur = new (TABS.find(t => t[0] === tab)[3])(this); }
+    let body = this.el.querySelector('.csbody');
+    if (!this.cur) {
+      // новое содержимое — новый .csbody: обработчики прежней вкладки уходят вместе со старым элементом
+      const fresh = body.cloneNode(false); body.replaceWith(fresh);
+      fresh.innerHTML = '<div class="csload">Загрузка…</div>'; body = fresh; this.cur = new (TABS.find(t => t[0] === tab)[3])(this);
+    }
     body.className = 'csbody tab-' + tab;
     body.scrollLeft = 0;
     const ok = await this.cur.render(body);
