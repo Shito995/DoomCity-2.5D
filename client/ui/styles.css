@@ -104,7 +104,7 @@ canvas{display:block}
 .qdone{font-size:12px;color:#a99}
 
 /* ========== 0.10: бой на телефоне — сцена сверху (54%), управление снизу (46%) ========== */
-body.fighting #mapbox, body.fighting #topbtns, body.fighting #hud, body.fighting #hudToggle, body.fighting #gmenu, body.fighting #actionBtn, body.fighting #toast:empty{display:none!important}
+body.fighting #mapbox, body.fighting #topbtns, body.fighting #hud, body.fighting #gmenu, body.fighting #actionBtn, body.fighting #toast:empty{display:none!important}
 #battle{top:var(--scene-h,54vh);bottom:0;background:#120c08;border-top:2px solid #6b4a2a;padding:6px 8px calc(6px + env(safe-area-inset-bottom));flex-direction:column}
 #battle .bwrap{display:flex;flex-direction:column;height:100%;width:100%;max-width:560px;margin:0 auto;gap:4px;min-height:0}
 #battle .btop{flex:0 0 auto}
@@ -298,20 +298,18 @@ img.oico{object-fit:contain}
 body.map-folded #minimap, body.map-folded #mapbox .mapz, body.map-folded #mapbox .north{display:none}
 body.map-folded #mapbox{padding:0;border:0;box-shadow:none;background:none}
 body.map-folded #mapFold{position:static;transform:scaleX(-1);border-radius:7px;border-right:1px solid #7a5830;width:34px}
-/* кнопка «Скрыть/Показать HUD» */
-#hudToggle{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(6px + env(safe-area-inset-bottom));z-index:6;display:flex;align-items:center;gap:6px;padding:6px 14px;color:#f0dcb0;font:600 13px inherit;font-family:inherit;cursor:pointer}
-body.hud-hidden #hud, body.hud-hidden #topbtns, body.hud-hidden #mapbox{display:none!important}
-#actionBtn{bottom:calc(52px + env(safe-area-inset-bottom))}
-body.explore-off #hudToggle{display:none}
-/* раскладка: телефон — шапка во всю ширину, кнопки строкой под ней, карта справа ниже */
-#topbtns{left:6px;right:6px;top:calc(var(--hud-h,150px) + 4px);justify-content:space-between}
+/* кнопки навигации — внизу экрана; «Скрыть HUD» в меню прячет шапку и мини-карту, кнопки остаются */
+body.hud-hidden #hud, body.hud-hidden #mapbox{display:none!important}
+#topbtns{left:6px;right:6px;bottom:calc(6px + env(safe-area-inset-bottom));justify-content:space-between}
 #topbtns .nbtn{flex:1;min-width:0}
-#mapbox{right:6px;top:calc(var(--hud-h,150px) + 62px)}
-#gmenu{right:6px;top:calc(var(--hud-h,150px) + 60px)}
+#actionBtn{bottom:calc(70px + env(safe-area-inset-bottom))}
+#mapbox{right:6px;top:calc(var(--hud-h,150px) + 6px)}
+body.hud-hidden #mapbox{top:6px}
+#gmenu{right:6px;bottom:calc(66px + env(safe-area-inset-bottom))}
 @media (min-width:700px){
-  #hud{width:min(380px,calc(100vw - 420px))}
-  #topbtns{left:auto;right:6px;top:calc(6px + env(safe-area-inset-top));justify-content:flex-end}
-  #topbtns .nbtn{flex:none;min-width:58px;height:56px}
-  #mapbox{top:calc(70px + env(safe-area-inset-top))}
-  #gmenu{top:calc(70px + env(safe-area-inset-top))}
+  #hud{width:min(380px,calc(100vw - 200px))}
+  #topbtns{left:50%;right:auto;transform:translateX(-50%);justify-content:center}
+  #topbtns .nbtn{flex:none;min-width:72px;height:56px}
+  #mapbox{top:calc(6px + env(safe-area-inset-top))}
+  #gmenu{right:auto;left:50%;transform:translateX(calc(-50% + 190px))}
 }

@@ -18,7 +18,7 @@ export class Hud {
     $('bMenu').onclick = (e) => { e.stopPropagation(); $('gmenu').hidden = !$('gmenu').hidden; };
     document.addEventListener('pointerdown', (e) => { if (!$('gmenu').hidden && !e.target.closest('#gmenu,#bMenu')) $('gmenu').hidden = true; });
     $('gmenu').addEventListener('click', (e) => { if (e.target.closest('button')) $('gmenu').hidden = true; });
-    $('mHud').onclick = $('hudToggle').onclick = () => this.setHidden(!this.state.hidden);
+    $('mHud').onclick = () => this.setHidden(!this.state.hidden);
     $('mMap').onclick = () => this.setMapFolded(!this.state.mapFolded);
     $('mapFold').onclick = (e) => { e.stopPropagation(); this.setMapFolded(!this.state.mapFolded); };
     $('mapIn').onclick = (e) => { e.stopPropagation(); onMinimapZoom?.(0.7); };
@@ -72,7 +72,6 @@ export class Hud {
     document.body.classList.toggle('hud-hidden', hidden);
     document.body.classList.toggle('map-folded', mapFolded);
     document.body.classList.toggle('explore-off', !this.visible);
-    $('hudToggleT').textContent = hidden ? 'Показать HUD' : 'Скрыть HUD';
     $('mHud').textContent = hidden ? 'Показать HUD' : 'Скрыть HUD';
     $('mMap').textContent = mapFolded ? 'Развернуть мини-карту' : 'Свернуть мини-карту';
     $('mapFold').title = mapFolded ? 'Развернуть мини-карту' : 'Свернуть мини-карту';
