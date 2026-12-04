@@ -249,7 +249,7 @@ body.fighting #debug{display:none!important}
 
 /* ===== 0.14 HUD: шапка по main.tmpl, рамки «ржавый металл» ===== */
 .frame{background:linear-gradient(#2b2119f2,#1a130ef2);border:2px solid #6e4f2c;border-radius:10px;box-shadow:inset 0 0 0 1px #000,inset 0 0 0 3px #4a3420,0 3px 10px #000a}
-.oico{width:18px;height:18px;vertical-align:-4px;margin-right:5px;flex:none;image-rendering:auto}
+.oico{width:20px;height:20px;vertical-align:-5px;margin-right:5px;flex:none;image-rendering:auto}
 img.oico{object-fit:contain}
 .otxt{width:auto;font-size:11px}
 .fbox{display:inline-block;width:12px;height:12px;border:1px solid #000;margin-right:5px;vertical-align:-1px;flex:none}
@@ -277,8 +277,8 @@ img.oico{object-fit:contain}
 #hQuest:empty{display:none}
 /* навигация: значок + подпись */
 #topbtns{position:fixed;z-index:6;display:flex;gap:4px}
-.nbtn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:50px;height:50px;padding:3px 4px;background:linear-gradient(#4a3520,#2a1d12);border:2px solid #7a5830;border-radius:9px;box-shadow:inset 0 0 0 1px #000,0 2px 6px #0009;color:#f0dcb0;font:600 11.5px/1.1 inherit;font-family:inherit;cursor:pointer}
-.nbtn .oico{width:24px;height:24px;margin:0}
+.nbtn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:50px;height:56px;padding:3px 4px;background:linear-gradient(#4a3520,#2a1d12);border:2px solid #7a5830;border-radius:9px;box-shadow:inset 0 0 0 1px #000,0 2px 6px #0009;color:#f0dcb0;font:600 11.5px/1.1 inherit;font-family:inherit;cursor:pointer}
+.nbtn .oico{width:30px;height:30px;margin:0}
 .nbtn:active{transform:scale(.95)}
 .nbtn.wide{flex-direction:row;justify-content:flex-start;gap:8px;width:100%;height:40px;font-size:14px;padding:0 12px}
 .nbtn.wide .oico{width:20px;height:20px}
@@ -290,10 +290,10 @@ img.oico{object-fit:contain}
 #mapbox{position:fixed;z-index:5;padding:5px;display:flex;align-items:flex-start;gap:4px}
 #minimap{width:128px;height:128px;border-radius:6px;cursor:pointer;display:block}
 #mapbox .north{position:absolute;top:8px;left:118px;font:700 10px Arial;color:#f0d9a8;display:flex;flex-direction:column;align-items:center;pointer-events:none}
-#mapbox .north .oico{width:14px;height:14px;margin:0}
+#mapbox .north .oico{width:16px;height:16px;margin:0}
 #mapbox .mapz{display:flex;flex-direction:column;gap:4px}
 #mapbox .mapz button,#mapFold{width:34px;height:34px;display:flex;align-items:center;justify-content:center;background:linear-gradient(#4a3520,#2a1d12);border:1px solid #7a5830;border-radius:7px;cursor:pointer;padding:0}
-#mapbox .mapz .oico,#mapFold .oico{margin:0;width:20px;height:20px}
+#mapbox .mapz .oico,#mapFold .oico{margin:0;width:24px;height:24px}
 #mapFold{position:absolute;left:-22px;top:40px;width:22px;height:46px;border-radius:7px 0 0 7px;border-right:0}
 body.map-folded #minimap, body.map-folded #mapbox .mapz, body.map-folded #mapbox .north{display:none}
 body.map-folded #mapbox{padding:0;border:0;box-shadow:none;background:none}
@@ -302,10 +302,10 @@ body.map-folded #mapFold{position:static;transform:scaleX(-1);border-radius:7px;
 body.hud-hidden #hud, body.hud-hidden #mapbox{display:none!important}
 #topbtns{left:6px;right:6px;bottom:calc(6px + env(safe-area-inset-bottom));justify-content:space-between}
 #topbtns .nbtn{flex:1;min-width:0}
-#actionBtn{bottom:calc(70px + env(safe-area-inset-bottom))}
+#actionBtn{bottom:calc(76px + env(safe-area-inset-bottom))}
 #mapbox{right:6px;top:calc(var(--hud-h,150px) + 6px)}
 body.hud-hidden #mapbox{top:6px}
-#gmenu{right:6px;bottom:calc(66px + env(safe-area-inset-bottom))}
+#gmenu{right:6px;bottom:calc(72px + env(safe-area-inset-bottom))}
 @media (min-width:700px){
   #hud{width:min(380px,calc(100vw - 200px))}
   #topbtns{left:50%;right:auto;transform:translateX(-50%);justify-content:center}
