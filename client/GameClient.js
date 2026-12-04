@@ -8,6 +8,7 @@ import { MonsterView } from './characters/MonsterView.js';
 import { CombatController } from './combat/CombatController.js';
 import { Hud } from './ui/Hud.js';
 import { applyUiArt } from './ui/OrigIcons.js';
+import { UpdateNotice } from './ui/UpdateNotice.js';
 import { Modal, button, esc } from './ui/Modal.js';
 import { LabUI } from './ui/LabUI.js';
 import { QuestUI } from './ui/QuestUI.js';
@@ -133,6 +134,8 @@ export class GameClient {
     });
     render.start();
     this.showIntro();
+    // окна «Доступно обновление» / «Игра обновлена» — не в бою и не поверх других окон
+    this.updates = new UpdateNotice({ isBusy: () => this.combat.active || modal.isOpen || this.character.isOpen || this.faction.active });
     this.started = true;
   }
 
