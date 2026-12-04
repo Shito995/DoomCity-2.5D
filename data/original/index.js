@@ -34,6 +34,7 @@ export const ORIGINAL_QUEST_TEXTS = DB.questTexts || {};
 export const ORIGINAL_QUEST_REGULAR = DB.questRegular || [];
 export const ORIGINAL_START_ITEMS = DB.startItems;
 export const ORIGINAL_SKILLS = DB.skills;
+export const ORIGINAL_SKILL_TITLES = DB.skillTitles || {};
 export const ORIGINAL_SLOTS = DB.slots;
 export const ORIGINAL_BONUSES = DB.bonuses;
 export const ORIGINAL_CAPITALS = DB.zone.capitals;

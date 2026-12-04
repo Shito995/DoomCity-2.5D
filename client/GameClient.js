@@ -7,6 +7,7 @@ import { PlayerController } from './characters/PlayerController.js';
 import { MonsterView } from './characters/MonsterView.js';
 import { CombatController } from './combat/CombatController.js';
 import { Hud } from './ui/Hud.js';
+import { applyUiArt } from './ui/OrigIcons.js';
 import { Modal, button, esc } from './ui/Modal.js';
 import { LabUI } from './ui/LabUI.js';
 import { QuestUI } from './ui/QuestUI.js';
@@ -34,6 +35,7 @@ export class GameClient {
     const api = this.api;
     await preloadTextures();
     const render = this.render = new RenderEngine(document.body);
+    applyUiArt();   // рамки и текстуры из assets/ui-art, если нарисованы
     const hud = this.hud = new Hud({
       onName: () => { if (!this.combat?.active && !this.faction?.active) this.character.open('sheet'); },
       onFamily: () => { if (!this.combat?.active && !this.faction?.active) this.faction.info(); },
@@ -72,8 +74,12 @@ export class GameClient {
     api.on('events', (evs) => this.onEvents(evs));
     bindItemCards(document.body, api, toast);   // картинка или название предмета → карточка
     api.on('player', (p) => { $('hQuest').textContent = p.quest?.goal ? 'Задание: ' + p.quest.goal.replace(/<[^>]+>/g, '') : ''; this.questSummary = p.quest; });
-    this.character = new CharacterUI({ api, modal, toast, look: () => this.currentLook() });
+    this.character = new CharacterUI({ api, modal, toast, look: () => this.currentLook(),
+      devReset: () => api.adapterName !== 'php' && this.debugEnabled });   // сброс — только локальная разработка
     this.lab = new LabUI({ api, modal, toast, onFight: (setup) => this.combat.startLab(setup) });
+    // сброс персонажа — только локальный режим (в Online персонажем управляет сервер)
+    if (api.adapterName === 'php') $('bReset').remove();
+    else $('bReset').onclick = async () => { if (!confirm('Сбросить персонажа и начать заново?')) return; const x = await api.resetProgress(); if (x.ok) location.reload(); };
     $('bLab').onclick = () => { if (!this.combat.active && !this.faction.active) this.lab.open(); };
     this.faction = new FactionUI({ api, modal, toast, onJoined: (loc) => this.onFactionJoined(loc) });
 
@@ -104,7 +110,7 @@ export class GameClient {
     let pollT = 0;
     render.onUpdate((dt, t) => {
       this.minimap.update(dt);
-      const exploring = !this.combat.active && !modal.isOpen;
+      const exploring = !this.combat.active && !modal.isOpen && !this.character.isOpen;
       player.enabled = exploring;
       player.update(dt);
       if (exploring) {
@@ -129,7 +135,7 @@ export class GameClient {
 
   onTap(x, y) {
     if (this.combat.active) { this.combat.tap(x, y); return; }
-    if (this.modal.isOpen) return;
+    if (this.modal.isOpen || this.character?.isOpen) return;
     const R = this.render, P = this.player;
     const mons = [...this.monsters.items.values()].map(it => it.mesh);
     const mh = R.pick(x, y, mons, true);
@@ -208,7 +214,7 @@ export class GameClient {
 
   // На 15 уровне новичок обязан выбрать Семью: экран блокирующий (как в оригинале).
   checkFaction(p) {
-    if (!p?.mustChooseFaction || this.faction?.active || !this.combat || this.combat.active || !this.started || this.modal.isOpen) return;
+    if (!p?.mustChooseFaction || this.faction?.active || !this.combat || this.combat.active || !this.started || this.modal.isOpen || this.character?.isOpen) return;
     this.faction.open();
   }
 

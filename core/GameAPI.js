@@ -18,7 +18,7 @@ export const API_METHODS = [
   'combatReload', 'combatUnload', 'combatEquip', 'combatRemove', 'combatPerk', 'combatUseMedkit', 'combatWait', 'combatEndTurn', 'combatFlee', 'finishCombat',
   'labInfo', 'labStartCombat', 'labSimulate',
   'getQuests', 'questCancel', 'questGive', 'questChoose',
-  'getInventory', 'itemInfo', 'unequipItem', 'loadWeapon', 'unloadWeapon', 'discardItem', 'pickUpItem', 'getPerks', 'getWorldMap',
+  'getInventory', 'itemInfo', 'unequipItem', 'loadWeapon', 'unloadWeapon', 'useItem', 'discardItem', 'pickUpItem', 'getPerks', 'getWorldMap',
   'resetProgress'
 ];
 
@@ -88,6 +88,8 @@ export class GameAPI {
   unequipItem(slot) { return this.call('unequipItem', { slot }); }
   loadWeapon() { return this.call('loadWeapon'); }
   unloadWeapon() { return this.call('unloadWeapon'); }
+  /** 0.14.4: употребить предмет из левой руки вне боя (item_list.tmpl «Использовать»). */
+  useItem() { return this.call('useItem'); }
   discardItem(itemId, n = 1) { return this.call('discardItem', { itemId, n }); }
   pickUpItem(uid) { return this.call('pickUpItem', { uid }); }
   getPerks() { return this.call('getPerks'); }

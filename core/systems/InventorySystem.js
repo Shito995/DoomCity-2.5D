@@ -143,6 +143,8 @@ export class InventorySystem {
   bagCapacity(c) { const bag = CATALOG[c.wear?.[RULES.inventory.bagSlot]]; return Math.max(RULES.inventory.bagBase, RULES.inventory.bagBase + (bag?.slotAdd || 0)); }
   bagUsed(c) { let n = 0; for (const [id, k] of Object.entries(c.bag || {})) { if (k <= 0) continue; n += CATALOG[id]?.heap ? 1 : k; } return n; }
   // Сколько новых мест займёт добавление n штук предмета id (стопка, которая уже есть, места не берёт)
+  // Наибольшая вместимость с лучшей сумкой каталога (для «закрытых» ячеек на экране)
+  bagCapacityMax() { return this._bagMax ??= RULES.inventory.bagBase + Math.max(0, ...Object.values(CATALOG).filter(i => i.slot === RULES.inventory.bagSlot).map(i => i.slotAdd || 0)); }
   slotsFor(c, id, n = 1) { const it = CATALOG[id]; if (it?.heap) return c.bag?.[id] > 0 ? 0 : 1; return n; }
   canFit(c, id, n = 1) { return this.bagUsed(c) + this.slotsFor(c, id, n) <= this.bagCapacity(c); }
   assertFit(c, id, n = 1) { if (!this.canFit(c, id, n)) throw new GameError('BAG_FULL', 'НЕТ СВОБОДНОГО МЕСТА в сумке'); }

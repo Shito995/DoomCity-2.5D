@@ -3,7 +3,8 @@
 //   2) assets/ui/<имя>.gif — оригинальные значки game/image/design/... (tools/import/import-images.mjs);
 //   3) встроенный временный SVG-значок (ниже), чтобы интерфейс работал без картинок.
 // Звания и квадрат Семьи — всегда по данным оригинала (rank/<пол>/<Семья>_<звание>.gif, цвета .fraction_N).
-const artFiles = import.meta.glob('../../assets/ui-art/*.{png,webp,gif}', { eager: true, query: '?url', import: 'default' });
+import { EXTRA_SVG } from './UiIconsExtra.js';
+const artFiles = import.meta.glob('../../assets/ui-art/*.{png,webp,gif,jpg}', { eager: true, query: '?url', import: 'default' });
 const uiFiles = import.meta.glob('../../assets/ui/*.{gif,png}', { eager: true, query: '?url', import: 'default' });
 const rankFiles = import.meta.glob('../../assets/ranks/*.{gif,png}', { eager: true, query: '?url', import: 'default' });
 const base = (p) => p.split('/').pop().replace(/\.[^.]+$/, '');
@@ -34,6 +35,8 @@ const SVG = {
   map_north: '<path fill="#f0d9a8" d="M12 3l5 17-5-4-5 4z"/>'
 };
 
+Object.assign(SVG, EXTRA_SVG);
+
 export const uiUrl = (name) => ART_URLS[name] || UI_URLS[ORIGINAL[name] || name] || null;
 // rank/<sex_id>/<faction_id>_<rank_id>.gif (main.tmpl); нет женского варианта — берём мужской
 export const rankUrl = (sexId, factionId, rankId) => RANK_URLS[`${sexId}_${factionId}_${rankId}`] || RANK_URLS[`1_${factionId}_${rankId}`] || null;
@@ -56,3 +59,15 @@ export function rankIcon(sexId, factionId, rank) {
 }
 const light = (hex) => { const h = hex.replace('#', ''), f = h.length === 3 ? h.split('').map(c => c + c).join('') : h; const [r, g, b] = [0, 2, 4].map(i => parseInt(f.slice(i, i + 2), 16)); return r * .3 + g * .59 + b * .11 > 150; };
 export const SVG_NAMES = Object.keys(SVG);
+
+// Рамки, текстуры и фоны (nine-slice через CSS border-image). Есть рисунок — на <body> ставится класс art-<имя>
+// и CSS-переменная --art-<имя>; нет — работают CSS-рамки из styles.css. Список файлов — docs/UI_ART.md.
+export const FRAME_ART = ['frame_metal', 'frame_paper', 'tex_metal', 'tex_paper', 'bg_ruins', 'btn_normal', 'btn_active', 'btn_disabled', 'tab_on', 'tab_off', 'slot_frame'];
+export function applyUiArt(root = document.documentElement, body = document.body) {
+  for (const n of FRAME_ART) {
+    const u = ART_URLS[n];
+    if (!u) continue;
+    root.style.setProperty('--art-' + n, `url("${u}")`);
+    body.classList.add('art-' + n);
+  }
+}

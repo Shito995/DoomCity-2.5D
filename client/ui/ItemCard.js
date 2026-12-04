@@ -1,5 +1,6 @@
 import { esc } from './Modal.js';
 import { itemIcon } from '../characters/visuals.js';
+import { uiIcon } from './OrigIcons.js';
 import { bonusLabel } from '../../core/systems/PerkSystem.js';
 
 // Универсальная карточка предмета (как item_info2.tmpl оригинала): описание, характеристики, требования,
@@ -13,8 +14,12 @@ function ensureLayer() {
   if (layer) return layer;
   layer = document.createElement('div');
   layer.id = 'itemCard';
-  layer.innerHTML = '<div class="icwrap"><div class="icbody"></div><button class="btn icclose">Закрыть</button></div>';
-  layer.addEventListener('click', (e) => { if (e.target === layer || e.target.closest('.icclose')) close(); });
+  layer.innerHTML = '<div class="icwrap mframe"><div class="icbody"></div><div class="icacts"></div><button class="btn icclose">Закрыть</button></div>';
+  layer.addEventListener('click', (e) => {
+    if (e.target === layer || e.target.closest('.icclose')) { close(); return; }
+    const b = e.target.closest('.icacts [data-ia]');
+    if (b && !b.disabled) { const f = layer._onAction; close(); f?.(b.dataset.ia); }
+  });
   document.body.appendChild(layer);
   return layer;
 }
@@ -27,7 +32,8 @@ function bonusBlock(title, b) {
     Object.entries(b.values).map(([k, v]) => row(bonusLabel(k), (v > 0 ? '+' : '') + v)).join('');
 }
 
-export async function openItemCard(api, itemId, { state = null, toast = null } = {}) {
+// actions: [{ act, label, icon, kind: 'main'|'danger', disabled }] — кнопки действий (0.14.4); onAction(act) после закрытия.
+export async function openItemCard(api, itemId, { state = null, toast = null, actions = [], onAction = null } = {}) {
   const res = await api.itemInfo(Number(itemId), state);
   if (!res.ok) { toast?.(res.error.message); return; }
   const it = res.data.item, el = ensureLayer();
@@ -53,6 +59,8 @@ export async function openItemCard(api, itemId, { state = null, toast = null } =
   if (it.drops.length) h += `<div class="icsec">С кого можно выбить</div>` + it.drops.map(d => row(`${d.mob} [${d.lvl}]`, (d.p * 100).toFixed(d.p < 0.01 ? 2 : 0) + '%')).join('');
   if (it.have) h += row('В рюкзаке', it.have + ' шт.');
   el.querySelector('.icbody').innerHTML = h;
+  el._onAction = onAction;
+  el.querySelector('.icacts').innerHTML = actions.map(a => `<button class="btn ia ${a.kind || ''}" data-ia="${esc(a.act)}"${a.disabled ? ' disabled' : ''}>${a.icon ? uiIcon(a.icon) : ''}${esc(a.label)}</button>`).join('');
   el.style.display = 'flex';
 }
 

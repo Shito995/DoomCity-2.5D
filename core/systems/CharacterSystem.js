@@ -1,4 +1,4 @@
-import { RULES, START_ITEMS, CATALOG, familyById, SKILL_NAMES, factionBonus, familyBonuses, rankOf, BONUSES, PERKS } from '../../data/registry.js';
+import { RULES, START_ITEMS, CATALOG, familyById, SKILL_NAMES, factionBonus, familyBonuses, rankOf, BONUSES, PERKS, SKILL_TITLES } from '../../data/registry.js';
 
 // Новый боец — как в оригинале (GAME/Init.pm create_login + первый заход server.pl): Семья 10 «Новичок»,
 // стартовые характеристики и навыки, 500 монет, стартовые вещи из game.start_item.
@@ -171,12 +171,30 @@ export class CharacterSystem {
       ['Одежда', s.clothes ? `${s.clothes.names.join(', ')}` : '—'],
       ['Броня (сумма)', s.armor],
       ['Вес', `${(s.weight / 1000).toFixed(1)} / ${(s.maxWeight / 1000).toFixed(1)} кг`],
-      ['Деньги', s.money + ' 💰'],
+      ['Деньги', s.money + ' фер.'],
       ['Рюкзак', s.bag.length ? s.bag.map(b => `${b.name}${b.n > 1 ? ' ×' + b.n : ''}`).join(', ') : 'пусто'],
       ['Состояния', Object.entries(s.effects).filter(([, v]) => v > 0).map(([k, v]) => ({ drunk: 'опьянение', stun: 'оглушение', bleed: 'кровотечение', blind: 'слепота' }[k] + ' ' + v)).join(', ') || '—'],
       ['Шок после смерти', s.shock ? 'да (ОД и броня −⅓)' : '—'],
       ['Убито тварей', s.kills]
     );
-    return { rows, quest: s.quest };
+    // 0.14.4: те же данные, разложенные по блокам «досье» (интерфейс показывает блоки; rows оставлены для совместимости)
+    const pick = (...names) => names.map(n => rows.find(r => r[0] === n)).filter(Boolean);
+    const skillRows = rows.filter(r => Object.keys(s.skills).some(k => r[0] === (SKILL_NAMES[k] || 'Навык ' + k)));
+    const groups = [
+      { id: 'personal', title: 'Личные данные', rows: [['Имя', s.name], ['Уровень', `${s.lvl} (${s.xp}% до следующего)`], ['Звание', s.rank?.name || '—'], ['Семья', s.faction?.name || '—'], ['Рейтинг в Семье', s.rating]] },
+      { id: 'main', title: 'Основные характеристики', rows: pick('Здоровье', 'Очки действий (ОД)', 'Сила', 'Ловкость', 'Выносливость', 'Мозг') },
+      { id: 'skills', title: 'Боевые навыки', rows: skillRows },
+      { id: 'gear', title: 'Экипировка', rows: [...pick('Оружие', 'Левая рука', 'Одежда', 'Броня (сумма)', 'Вес', 'Деньги'), ['Сумка', `${s.bagUsed} / ${s.bagCapacity} мест`], ...pick('Рюкзак')] },
+      { id: 'states', title: 'Состояния', rows: pick('Состояния', 'Шок после смерти') },
+      { id: 'stats', title: 'Статистика', rows: [...pick('Убито тварей'), ['Боёв', c.battles || 0]] }
+    ];
+    // Навыки для вкладки «Умения»: значение и откуда бонусы (Семья, вещи, перки) — из bonusSources, ничего нового не считаем
+    const src = this.bonusSources(c), perkName = (id) => PERKS[id]?.name || 'перк ' + id;
+    const skillDetails = Object.entries(s.skills).map(([k, v]) => {
+      const key = 'b_skill' + k;
+      const bonuses = src.filter(b => b.values?.[key]).map(b => ({ source: b.source, name: b.source === 'перк' ? perkName(b.perkId) : b.source === 'вещь' ? (BONUSES[b.bonusId]?.name || 'вещь') : (b.name || b.source), value: b.values[key] }));
+      return { id: Number(k), name: SKILL_NAMES[k] || 'Навык ' + k, title: SKILL_TITLES[k] || SKILL_NAMES[k], value: v, bonuses, total: +(v + bonuses.reduce((a, b) => a + b.value, 0)).toFixed(2) };
+    });
+    return { rows, groups, skillDetails, quest: s.quest, factionId: s.faction?.id ?? 0, sexId: s.sexId, rank: s.rank };
   }
 }

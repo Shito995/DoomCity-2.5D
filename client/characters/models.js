@@ -8,8 +8,8 @@ export function makeHuman(c) {
   const g = new THREE.Group();
   const mJ = M({ color: c.jacket }), mP = M({ color: c.pants }), mS = M({ color: c.skin }), mH = M({ color: c.hair }), mB = M({ color: 0x24180f });
   const add = (geo, mat, x, y, z, par = g) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; par.add(m); return m; };
-  add(new THREE.BoxGeometry(0.62, 0.78, 0.36), mJ, 0, 1.17, 0);
-  add(new THREE.BoxGeometry(0.4, 0.42, 0.4), mS, 0, 1.8, 0);
+  const torso = add(new THREE.BoxGeometry(0.62, 0.78, 0.36), mJ, 0, 1.17, 0);
+  const head = add(new THREE.BoxGeometry(0.4, 0.42, 0.4), mS, 0, 1.8, 0);
   add(new THREE.BoxGeometry(0.44, 0.14, 0.44), mH, 0, 2.05, 0);
   if (c.mask) {
     add(new THREE.BoxGeometry(0.42, 0.24, 0.06), M({ color: 0x111111 }), 0, 1.76, 0.21);
@@ -17,12 +17,13 @@ export function makeHuman(c) {
   } else {
     for (const x of [-0.09, 0.09]) add(new THREE.BoxGeometry(0.07, 0.07, 0.02), M({ color: 0x111111 }), x, 1.84, 0.205);
   }
-  const hip = (x) => { const h = new THREE.Group(); h.position.set(x, 0.78, 0); g.add(h); add(new THREE.BoxGeometry(0.24, 0.78, 0.28), mP, 0, -0.39, 0, h); add(new THREE.BoxGeometry(0.26, 0.16, 0.36), mB, 0, -0.72, 0.04, h); return h; };
-  const sh = (x) => { const s = new THREE.Group(); s.position.set(x, 1.5, 0); g.add(s); add(new THREE.BoxGeometry(0.18, 0.72, 0.2), mJ, 0, -0.33, 0, s); add(new THREE.BoxGeometry(0.16, 0.15, 0.16), mS, 0, -0.74, 0, s); return s; };
+  const parts = { legs: [], boots: [], sleeves: [], hands: [] };   // для превью экипировки (0.14.4)
+  const hip = (x) => { const h = new THREE.Group(); h.position.set(x, 0.78, 0); g.add(h); parts.legs.push(add(new THREE.BoxGeometry(0.24, 0.78, 0.28), mP, 0, -0.39, 0, h)); parts.boots.push(add(new THREE.BoxGeometry(0.26, 0.16, 0.36), mB, 0, -0.72, 0.04, h)); return h; };
+  const sh = (x) => { const s = new THREE.Group(); s.position.set(x, 1.5, 0); g.add(s); parts.sleeves.push(add(new THREE.BoxGeometry(0.18, 0.72, 0.2), mJ, 0, -0.33, 0, s)); parts.hands.push(add(new THREE.BoxGeometry(0.16, 0.15, 0.16), mS, 0, -0.74, 0, s)); return s; };
   const lL = hip(-0.16), lR = hip(0.16), aL = sh(-0.42), aR = sh(0.42);
   if (c.pack) add(new THREE.BoxGeometry(0.46, 0.52, 0.22), M({ color: c.pack }), 0, 1.2, -0.3);
   if (c.spikes) for (const x of [-0.36, 0.36]) add(new THREE.ConeGeometry(0.1, 0.3, 6), M({ color: 0x999999, metalness: 0.7 }), x, 1.68, 0);
-  g.userData = { kind: 'human', lL, lR, aL, aR };
+  g.userData = { kind: 'human', lL, lR, aL, aR, torso, head, parts };
   return g;
 }
 

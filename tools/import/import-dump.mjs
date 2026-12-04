@@ -44,6 +44,7 @@ export function buildContent(t) {
   out.ammoTypes = Object.fromEntries((t.ammo_type || []).map(a => [a.ammo_type, { ammoType: n0(a.ammo_type), name: a.name, infoId: num(a.info_id) }]));
   out.slots = Object.fromEntries((t.slot || []).map(s => [s.slot_id, s.name]));
   out.skills = Object.fromEntries((t.skill || []).map(s => [s.skill_id, s.comment]));
+  out.skillTitles = Object.fromEntries((t.skill || []).map(s => [s.skill_id, name(s.info_id)]));   // 0.14.4: полное название (info_id)
   out.stats = Object.fromEntries((t.stat || []).map(s => [s.stat_id, s.comment]));
   out.itemTypes = Object.fromEntries((t.item_type || []).map(s => [s.item_type, s.info]));
 
@@ -246,7 +247,7 @@ export function buildGameSubset(content, starts = ['53:2']) {
     questTexts, questTurnTypes: content.questTurnTypes, questRegular: content.questRegular, ruins, ruinDrops,
     ruinDesc: content.ruinDesc, fishing,
     portals: (content.portals || []).filter(p => buildings[p.from] && buildings[p.to]), perkBuildings: Object.fromEntries(Object.entries(content.perkBuildings || {}).map(([b, list]) => [b, { name: content.buildings[b]?.name || null, cell: content.buildings[b] ? `${content.buildings[b].x}:${content.buildings[b].y}` : null, perks: list }])),
-    ranks: content.ranks, uiTexts: content.uiTexts, bankPlaceCost: content.bankPlaceCost };
+    ranks: content.ranks, skillTitles: content.skillTitles, uiTexts: content.uiTexts, bankPlaceCost: content.bankPlaceCost };
 }
 
 // Пакет для режима тестирования боя: ВСЕ мобы (248), все предметы (без длинных описаний), все атаки,

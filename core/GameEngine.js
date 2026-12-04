@@ -245,10 +245,10 @@ export class GameEngine {
     const c = this.char, d = this.chars.derived(c), w = this.inv.weaponOf(c);
     return { inventory: {
       slots: this.inv.slotsView(c),
-      bag: this.inv.bagList(c).map(({ item, n, state }) => ({ id: item.id, name: item.name, kind: item.kind, n, state: item.heap ? null : state ?? null, max: item.durability || null,
+      bag: this.inv.bagList(c).map(({ item, n, state }) => ({ id: item.id, name: item.name, kind: item.kind, n, slot: item.slot, heap: !!item.heap, state: item.heap ? null : state ?? null, max: item.durability || null,
         weight: +((item.weight || 0) * n).toFixed(2), canEquip: item.kind === 'armor' || (RULES.combat.handSlots.includes(item.slot) && item.attacks.length > 0), hands: RULES.combat.handSlots.includes(item.slot) })),
       weight: d.weight, maxWeight: d.maxWeight, overweight: d.weight > d.maxWeight, armor: d.armorBase, money: c.money,
-      bagUsed: this.inv.bagUsed(c), bagCapacity: this.inv.bagCapacity(c),
+      bagUsed: this.inv.bagUsed(c), bagCapacity: this.inv.bagCapacity(c), bagMax: this.inv.bagCapacityMax(),
       weapon: { id: w.id, clip: c.clip, clipMax: this.inv.clipMax(w), ammo: this.inv.ammoCount(c, w), clipAmmo: c.clipAmmo ? CATALOG[c.clipAmmo]?.name : null },
       ground: (this.locItems[this._cell()] || []).map(x => ({ uid: x.uid, id: x.itemId, name: CATALOG[x.itemId]?.name, n: x.n }))
     } };
@@ -256,6 +256,25 @@ export class GameEngine {
   itemInfo({ itemId, state = null }) { return { item: this.inv.card(this.char, Number(itemId), state) }; }
   unequipItem({ slot }) { this._noFight(); this.inv.unequip(this.char, slot); this.chars.recalc(this.char); return { ...this.getInventory(), events: this.quests.check(this.char, {}) }; }
   loadWeapon() { this._noFight(); const r = this.inv.reload(this.char); if (!r.loaded) throw new GameError('NO_AMMO', 'Нет подходящих патронов'); return this.getInventory(); }
+  // 0.14.4: «Использовать» вне боя (com_item.pm:595, item_list.tmpl:179-196; php_game InventoryService::consume):
+  // только предмет в левой руке (слот 300) с навыком 6; одна порция; лечение = урон предмета + b_weapon_heal,
+  // не выше текущего максимума. ⚠ временный бонус эликсира (b_t_id) в Local не включается — OPEN_QUESTIONS #14.
+  useItem() {
+    this._noFight();
+    const c = this.char, it = c.left ? CATALOG[c.left] : null;
+    if (!it) throw new GameError('NO_ITEM', 'Перед употреблением предмет нужно взять в левую руку.');
+    if (it.slot !== 300 || it.skill !== 6) throw new GameError('CANT_USE', 'Этот предмет не употребляется.');
+    const portions = it.heap ? (c.bag[it.id] || 0) : (c.leftState ?? 0);
+    if (portions <= 0) throw new GameError('EMPTY', 'Порций не осталось.');
+    const left = portions - 1;
+    if (it.heap) { c.bag[it.id] = left; if (left <= 0) { delete c.bag[it.id]; c.left = null; c.leftState = null; } }
+    else if (left <= 0) { c.left = null; c.leftState = null; } else c.leftState = left;
+    const d = this.chars.derived(c), nominal = (it.dam || 0) + (this.chars.bonuses(c, c.lvl)['b_weapon_heal'] || 0);
+    const before = c.hp, after = Math.min(d.maxHp, before + nominal), healed = Math.max(0, after - before);
+    c.hp = after;
+    const message = (healed > 0 ? `Восстановлено ${healed} ед. здоровья.` : 'Здоровье уже полное.') + (left > 0 ? ` Осталось порций: ${left}.` : ' Предмет израсходован.');
+    return { ...this.getInventory(), used: { itemId: it.id, healed, hpBefore: before, hpAfter: after, portionsLeft: left, message } };
+  }
   unloadWeapon() { this._noFight(); if (!this.inv.unload(this.char)) throw new GameError('EMPTY_CLIP', 'Оружие не заряжено'); return this.getInventory(); }
   discardItem({ itemId, n = 1 }) {
     this._noFight();
