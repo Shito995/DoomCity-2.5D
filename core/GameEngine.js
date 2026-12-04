@@ -242,11 +242,12 @@ export class GameEngine {
   _cell() { const l = this.char.location; return `${l.cx}:${-l.cy}`; }
   _noFight() { if (this.combat && !this.combat.result) throw new GameError('IN_COMBAT', 'В бою — только через панель боя'); }
   getInventory() {
-    const c = this.char, d = this.chars.derived(c), w = this.inv.weaponOf(c);
+    const c = this.char, d = this.chars.derived(c), w = this.inv.weaponOf(c), lvl = c.lvl + (this.chars.bonuses(c).b_level || 0);
     return { inventory: {
       slots: this.inv.slotsView(c),
       bag: this.inv.bagList(c).map(({ item, n, state }) => ({ id: item.id, name: item.name, kind: item.kind, n, slot: item.slot, heap: !!item.heap, state: item.heap ? null : state ?? null, max: item.durability || null,
-        weight: +((item.weight || 0) * n).toFixed(2), canEquip: item.kind === 'armor' || item.kind === 'bag' || item.kind === 'rod' || (RULES.combat.handSlots.includes(item.slot) && item.attacks.length > 0), hands: RULES.combat.handSlots.includes(item.slot) })),
+        weight: +((item.weight || 0) * n).toFixed(2), canEquip: item.kind === 'armor' || item.kind === 'bag' || item.kind === 'rod' || (RULES.combat.handSlots.includes(item.slot) && item.attacks.length > 0), hands: RULES.combat.handSlots.includes(item.slot),
+        needLevel: item.minLevel > lvl ? item.minLevel : 0 })),   // надеть нельзя до этого уровня (com_item.pm)
       weight: d.weight, maxWeight: d.maxWeight, overweight: d.weight > d.maxWeight, armor: d.armorBase, money: c.money,
       bagUsed: this.inv.bagUsed(c), bagCapacity: this.inv.bagCapacity(c), bagMax: this.inv.bagCapacityMax(),
       weapon: { id: w.id, clip: c.clip, clipMax: this.inv.clipMax(w), ammo: this.inv.ammoCount(c, w), clipAmmo: c.clipAmmo ? CATALOG[c.clipAmmo]?.name : null },
@@ -389,6 +390,10 @@ export class GameEngine {
     const it = CATALOG[itemId];
     if (it && it.factionId > 0 && it.factionId !== this.char.factionId) throw new GameError('WRONG_FACTION', 'Вещь другой Семьи');
     if (it && it.sexId && it.sexId !== this.char.sexId) throw new GameError('WRONG_SEX', 'Пол не подходит...');
+    // com_item.pm, «одеть шмотку»: min_level > уровень + b_level — ERR_LEVEL, на любом уровне.
+    // (Правило «выше уровня не действует, если уровень > 10» из all_recount.pm — только для уже надетых вещей.)
+    const lvl = this.char.lvl + (this.chars.bonuses(this.char).b_level || 0);
+    if (it && it.minLevel > lvl) throw new GameError('LEVEL_TOO_LOW', `Нужен ${it.minLevel} уровень`);
     this.inv.equipFromBag(this.char, Number(itemId));
     this.chars.recalc(this.char);
     return { player: this.getPlayer(), events: this.quests.check(this.char, {}) };   // шаг 13 «надеть вещь»

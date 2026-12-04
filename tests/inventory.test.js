@@ -176,6 +176,7 @@ describe('Мир, руины, рыбалка, умения — по правил
   it('рыбалка: удочка в руках, наживка заряжена → заброс → дальность → приманка → поклёвка → подтянуть → улов', () => {
     const { engine: g, clock } = makeEngine(9);
     const c = g.char;
+    c.skills[1] = 60; g.chars.recalc(c);                   // удочка — с 5 уровня (min_level, com_item.pm)
     c.bag = { 407: 1, 412: 5 }; c.bagState = { 407: 1000 };
     g.equipItem({ itemId: 407 });
     g.loadWeapon();
@@ -221,5 +222,16 @@ describe('Путь по плану (для интерфейса, математ�
     expect(s.planRoute.at(-1)).toEqual(s.planPos);
     ce.cancelLast(cb);
     expect(ce.view(cb, g.char).planRoute).toHaveLength(2);
+  });
+});
+
+describe('Надеть вещь выше уровня нельзя (com_item.pm «одеть шмотку»: min_level > level + b_level → ERR_LEVEL)', () => {
+  it('пистолет «Гадюка» (15 ур.) персонажу 1-го уровня — отказ; в сумке помечен needLevel', () => {
+    const { engine: g } = makeEngine();
+    const c = g.char; c.bag = { 39: 1 };
+    expect(c.lvl).toBeLessThan(15);
+    expect(() => g.equipItem({ itemId: 39 })).toThrow('Нужен 15 уровень');
+    expect(g.getInventory().inventory.bag.find(b => b.id === 39).needLevel).toBe(15);
+    expect(c.weapon).not.toBe(39);
   });
 });

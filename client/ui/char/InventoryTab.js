@@ -73,7 +73,7 @@ export class InventoryTab {
     let h = '';
     if (grid) {
       h = shown.map(({ it, i }) => `<button class="cell full ${this.sel === it.id ? 'sel' : ''} ${this.hint?.(it) ? 'fit' : ''}" data-id="${it.id}" data-i="${i}" title="${esc(it.name)}">
-        ${itemPic(it.id, it.kind)}${it.heap && it.n > 1 ? `<em class="cnt">${it.n}</em>` : ''}${wearBar(it.state, it.max)}</button>`).join('');
+        ${itemPic(it.id, it.kind)}${it.heap && it.n > 1 ? `<em class="cnt">${it.n}</em>` : ''}${it.needLevel ? `<em class="needlvl" title="Надеть можно с ${it.needLevel} уровня">${it.needLevel}</em>` : ''}${wearBar(it.state, it.max)}</button>`).join('');
       if (this.view.cat === 'all') {
         const free = Math.max(0, v.bagCapacity - v.bagUsed);
         h += '<span class="cell free"></span>'.repeat(free);
@@ -94,9 +94,9 @@ export class InventoryTab {
 
   _actions() {
     const it = this.sel != null ? this.inv.bag.find(b => b.id === this.sel) : null;
-    const eq = it?.canEquip ? (it.hands ? (it.slot === 300 ? 'В левую руку' : 'Взять в руки') : 'Надеть') : 'Надеть';
+    const eq = it?.needLevel ? `С ${it.needLevel} ур.` : it?.canEquip ? (it.hands ? (it.slot === 300 ? 'В левую руку' : 'Взять в руки') : 'Надеть') : 'Надеть';
     this.body.querySelector('.bagact').innerHTML = `<button class="btn" data-a="info" ${it ? '' : 'disabled'}>${uiIcon('act_info')}Подробнее</button>
-      <button class="btn" data-a="equip" ${it?.canEquip ? '' : 'disabled'}>${uiIcon('act_equip')}${eq}</button>
+      <button class="btn" data-a="equip" ${it?.canEquip && !it.needLevel ? '' : 'disabled'}>${uiIcon('act_equip')}${eq}</button>
       <button class="btn danger" data-a="drop" ${it ? '' : 'disabled'}>${uiIcon('act_drop')}${this.confirmDrop === it?.id && it ? 'Точно?' : 'Выбросить'}</button>`;
   }
 
@@ -145,7 +145,7 @@ export class InventoryTab {
 
   bagActions(it) {
     const out = [];
-    if (it.canEquip) out.push({ act: 'equip', label: it.hands ? (it.slot === 300 ? 'Взять в левую руку' : 'Взять в руки') : 'Надеть', icon: 'act_equip', kind: 'main' });
+    if (it.canEquip && !it.needLevel) out.push({ act: 'equip', label: it.hands ? (it.slot === 300 ? 'Взять в левую руку' : 'Взять в руки') : 'Надеть', icon: 'act_equip', kind: 'main' });
     out.push({ act: 'drop1', label: it.n > 1 ? 'Выбросить 1' : 'Выбросить', icon: 'act_drop', kind: 'danger' });
     if (it.n > 1) out.push({ act: 'dropAll', label: `Выбросить все (${it.n})`, icon: 'act_drop', kind: 'danger' });
     return out;
@@ -165,7 +165,7 @@ export class InventoryTab {
     this._ghostCleanup?.();
     const key = isNaN(+k) ? k : Number(k), s = this.inv.slots.find(x => String(x.slot) === String(k)), it = s?.item;
     if (!it) {   // пустой слот: подсветить в сумке то, что сюда надевается
-      const want = (b) => b.canEquip && (key === 'main' ? b.hands && b.slot !== 300 : key === 'left' ? b.slot === 300 : b.slot === key);
+      const want = (b) => b.canEquip && !b.needLevel && (key === 'main' ? b.hands && b.slot !== 300 : key === 'left' ? b.slot === 300 : b.slot === key);
       const n = this.inv.bag.filter(want).length;
       this.hint = want; this.view.cat = 'all'; this._fill();
       this.toast(n ? `${SLOT_INFO[k][0]}: подходящие вещи подсвечены в сумке` : `${SLOT_INFO[k][0]}: в сумке нет подходящих вещей`);
@@ -219,7 +219,7 @@ export class InventoryTab {
           const el = document.elementFromPoint(st.p.x, st.p.y);
           if (st.from === 'bag' && el?.closest('.eslot, .eqstage')) {
             const it = this.inv.bag.find(b => b.id === st.id);
-            if (it?.canEquip) this.run(() => this.api.equipItem(st.id)); else this.toast('Это не надеть');
+            if (it?.needLevel) this.toast(`Нужен ${it.needLevel} уровень`); else if (it?.canEquip) this.run(() => this.api.equipItem(st.id)); else this.toast('Это не надеть');
           } else if (st.from === 'slot' && el?.closest('.bagp')) this.run(() => this.api.unequipItem(isNaN(+st.slot) ? st.slot : Number(st.slot)));
         }
       }
