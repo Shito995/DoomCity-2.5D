@@ -16,14 +16,14 @@
 | `game.mob_stat` (hp, armor, armor_b, weapon_id, skill_1..8, stat_1..4, level) | `MONSTERS` по **mob_id** | ✅ |
 | `game.mob_group`, `mob_group_info`, `mob_pop`, `mob_pop_info` | спавн групп по весам (`GameEngine._spawnGroup`) | ✅ (сколько групп на клетке — ⚠ тест) |
 | `game.mob_drop_item` (p, min_c, max_c) | добыча в рюкзак (`CombatEngine._kill`) | ✅ |
-| `game.map` (loc_x, loc_y, move_cost, pop_id, info_id) | чанки (`data/chunks/zone.js`), клетка [x:y] = чанк (x, −y) | ✅ зона новичка (11 клеток) |
+| `game.map` (loc_x, loc_y, move_cost, pop_id, info_id) | чанки (`data/chunks/zone.js`), клетка [x:y] = чанк (x, −y) | ✅ весь город: 971 клетка (490 проходимых), 0.13 |
 | `game.building` (b_id, type, status, loc) + `building_type` | постройки в чанках, поведение по типу (`BuildingSystem`) | 🟡 магазин, ломбард, госпиталь, Штаб; остальное ⬜ |
 | `game.building_shop_item` (cost, cost_type) | ассортимент и цены магазинов | ✅ |
 | `game.faction` (1–5, 10 «Новичок») + цвета `.fraction_N` | `FACTIONS` | ✅ |
 | `game.respawn`, `start_item` (partner 0), `reg_defined_params` | старт и возрождение | ✅ старт [53:2] — подтверждён владельцем |
 | `game.quest_list`, `quest_turn`, `quest_turn_type`, `quest_building`, `quest_regular` | `QuestSystem` (движок шагов), задания в постройках | ✅ (шаги PvP/групп/банд — Online) |
 | `game.building_ruin`, `ruin_desc`, `ruin_drop_item` | руины: бой с популяцией, комнаты, босс, добыча | ✅ (порядок комнат — восстановлен) |
-| `game.building_portal_way` | туннели (`go`) | ✅ |
+| `game.building_portal_way` | туннели и метро (`go`): 39 станций, 60 маршрутов, задержка после прибытия; карта Города | ✅ 0.13 |
 | `game.bank_place_cost` | хранилище Штаба | ✅ (вместимость места — одна стопка ⚠) |
 | `game.tmpl_text` | тексты экранов построек | ✅ |
 | `game.perk`, `perk_need` | `PERKS` (все 89), условия в `perkConditions` | ✅ |
@@ -53,6 +53,7 @@
 | Столица Семьи (`game.respawn`, city 0), квартал (`map.faction_owner`) | чанки кварталов, `_homeChunk` | ✅ |
 | ОД моба: max(10, 10 + ловкость) | `_mobUnit` | ✅ |
 | Поле боя 10×7, непрерывные координаты | `CombatEngine` (x, y дробные) | ✅ |
+| Метро: цена маршрута (`com_building_portal.pm:145-195`), задержка после прибытия (`com_map_action.pm:110-119`, PORTAL_MOVE_TIME_COEFF 0.5, ENERGY_MAP_TIMEOUT_COEFF 0.3) | `BuildingSystem.portalGo/portalSeconds/portalWait` | ✅ (move_price клану — 0 в Local) |
 | — (нет в оригинале) зазор между бойцами 0.7 | `BALANCE.combat.minSeparation`, `_separate` | ⚠ правило 2.5D; для Online добавить в `php_game` |
 | Ремонт (`RepairCalculator::normal`) | `BuildingSystem.repairCost` | ✅ сверено с PHP, `tests/parity010.test.js` |
 | Хранилище (`BankPlaceRules`, `bank_place_cost`) | `bank`, `bank_buy`: 10 + 2 за аренду, до 40 | ✅ |

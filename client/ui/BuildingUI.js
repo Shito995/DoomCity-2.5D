@@ -25,6 +25,12 @@ export class BuildingUI {
     let h = `<h2>${TYPE_ICON[v.type] || '🏚'} ${esc(v.title)}</h2>${v.about ? `<p class="about">${esc(v.about)}</p>` : ''}`;
     if (v.text) h += `<div class="npc"><div class="pt">${portraitHtml(buildingNpcArt(v.id), TYPE_NPC[v.type] || '🧔')}</div><div class="say">${para(v.text)}</div></div>`;
     h += v.info.filter(i => i && i.startsWith('У вас')).map(i => `<p>${esc(i)}</p>`).join('');
+    // метро: задержка после прибытия (portal.tmpl move_wait) -- отсчёт, потом список путей сам появится
+    if (v.portalWait > 0) {
+      h += `<p class="warn">⏳ ${esc(v.info.find(i => i.startsWith('Можно продолжить')) || '')}</p>`;
+      clearTimeout(this._waitT);
+      this._waitT = setTimeout(() => { if (document.querySelector('#modal')?.offsetParent !== null) this.open(v.id); }, v.portalWait * 1000 + 300);
+    }
     const main = v.actions.filter(a => !a.quest), quests = v.actions.filter(a => a.quest);
     const btn = (a) => {
       const icon = a.color ? `<span style="color:${esc(a.color)}">●</span>` : (a.id === 'buy' || a.id === 'sell') ? itemIcon(a.arg) : ACTION_ICONS[a.id] ?? '';

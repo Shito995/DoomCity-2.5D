@@ -3,7 +3,9 @@ import { chunkOrigin, CHUNK_W, CHUNK_D } from '../../core/world/ChunkCoords.js';
 // Мини-карта: клетки вокруг бойца (север — вверх), постройки, NPC, руины, переходы, видимые твари,
 // цели текущих заданий (!) и сам боец. Только то, что уже пришло от API (чанки, твари, сводка заданий).
 const NPC_TYPES = new Set([0, 1, 2, 3, 4, 9, 10, 15]);   // постройки с хозяином (магазин, ломбард, храм, госпиталь, мастерская, Штаб, аукцион, гильдия)
-const FILL = { water: '#1d3a52', closed: '#3a3a3a', camp: '#5a4a32', wasteland: '#4a3d2a' };
+export const FILL = { water: '#1d3a52', swamp: '#2e3a28', border: '#2a2826', rubble: '#353230', closed: '#3a3a3a', camp: '#5a4a32',
+  wasteland: '#4a3d2a', island: '#4d4230', mud: '#3d3222', forest: '#2f3d24', deadwood: '#3a352a', anomaly: '#2f4a36',
+  street: '#4a4a4a', ruins: '#55504a', military: '#3e4636', industrial: '#4a4440', suburb: '#4c4630', bridge: '#5a5a5a' };
 
 export class Minimap {
   constructor({ canvas, world, monsters, player, getQuest, getFaction, range = 70 }) {

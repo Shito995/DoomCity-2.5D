@@ -51,6 +51,7 @@
 | discardItem(itemId, n) | item.discard | `{itemId, n}` | `{inventory}` — вещь ложится на землю клетки (`loc_item`) |
 | pickUpItem(uid) | item.pickup | `{uid}` | `{inventory}` |
 | getPerks() | perk.list | — | `{perks: [{perkId, name, kind, need, have, canLearn, why, taught}], points}` |
+| getWorldMap() | world.map | — | `{map: {cells: [{cell, name, biome, walkable, factionOwner, danger, buildings}], routes: [{from, to, fromCell, toCell, cost}], starts, capitals}, here}` — карта Города (0.13) |
 
 Действия построек (`buildingAction`): `buy`/`sell` (`arg: "itemId:n"`), `repair`, `bank`, `bank_put`, `bank_take`, `bank_buy`,
 `perk_learn`, `ruin_enter`, `ruin_go` (номер прохода), `ruin_exit`, `fish_start`, `fish_range`, `fish_tease`, `fish_jerk`, `fish_reel`, `fish_release`, `fish_cancel`.

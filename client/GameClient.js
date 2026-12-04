@@ -11,6 +11,7 @@ import { Modal, button, esc } from './ui/Modal.js';
 import { LabUI } from './ui/LabUI.js';
 import { QuestUI } from './ui/QuestUI.js';
 import { Minimap } from './ui/Minimap.js';
+import { CityMap } from './ui/CityMap.js';
 import { bindItemCards } from './ui/ItemCard.js';
 import { BuildingUI } from './ui/BuildingUI.js';
 import { CharacterUI } from './ui/CharacterUI.js';
@@ -60,6 +61,9 @@ export class GameClient {
     this.buildings = new BuildingUI({ api, modal, toast, onCombat: (res) => this.combat.startTemp(res), onMove: (loc, text) => this.onTravel(loc, text) });
     this.questUi = new QuestUI({ api, modal, toast });
     $('bQuest').onclick = () => { if (!this.combat.active && !this.faction.active) this.questUi.open(); };
+    this.cityMap = new CityMap({ api, getQuest: () => this.questSummary });
+    $('bMap').onclick = () => { if (!this.combat.active) this.cityMap.open(); };
+    $('minimap').onclick = () => { if (!this.combat.active) this.cityMap.open(); };
     api.on('events', (evs) => this.onEvents(evs));
     bindItemCards(document.body, api, toast);   // картинка или название предмета → карточка
     api.on('player', (p) => { $('hQuest').textContent = p.quest?.goal ? '📜 ' + p.quest.goal.replace(/<[^>]+>/g, '') : ''; this.questSummary = p.quest; });

@@ -25,7 +25,7 @@ export function buildChunk(def) {
   const out = { group, clickable: [], occluders: [], doors: [], fires: [] };
 
   const plane = (p, y) => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(p.w, p.d), M({ map: tex(p.tex, p.rx, p.ry) }));
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(p.w, p.d), M(p.color != null ? { map: tex(p.tex, p.rx, p.ry), color: p.color } : { map: tex(p.tex, p.rx, p.ry) }));
     m.rotation.x = -Math.PI / 2; m.position.set(p.x, p.y ?? y, p.z); m.receiveShadow = true; group.add(m); return m;
   };
   for (const g of def.grounds || []) plane(g, 0);
@@ -50,6 +50,17 @@ export function buildChunk(def) {
     if (d.type === 'gateBar') {
       const bar = new THREE.Mesh(new THREE.BoxGeometry(d.w, 0.4, 0.4), M({ map: tex('tex_rust', 2, 1) }));
       bar.position.set(d.x, d.y, d.z); bar.castShadow = true; group.add(bar);
+    } else if (d.type === 'puddle') {
+      const pd = new THREE.Mesh(new THREE.CircleGeometry(d.r, 18), M({ color: 0x2a2620, roughness: 0.2, metalness: 0.3 }));
+      pd.rotation.x = -Math.PI / 2; pd.position.set(d.x, 0.035, d.z); pd.scale.set(1, 0.7, 1); group.add(pd);
+    } else if (d.type === 'glow') {
+      // аномалия: зеленоватое свечение над землёй
+      const gl = new THREE.Mesh(new THREE.CircleGeometry(d.r, 20), new THREE.MeshBasicMaterial({ color: 0x7cff8a, transparent: true, opacity: 0.22, depthWrite: false }));
+      gl.rotation.x = -Math.PI / 2; gl.position.set(d.x, 0.05, d.z); group.add(gl);
+      const pl = new THREE.PointLight(0x6cff7a, 0.9, 8, 1.6); pl.position.set(d.x, 1.2, d.z); group.add(pl);
+    } else if (d.type === 'waterEdge') {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(80, 0.6, 0.3), M({ map: tex('tex_rust', 8, 1) }));
+      rail.position.set(0, 0.6, d.z0 < 0 ? d.z1 : d.z0); rail.castShadow = true; group.add(rail);
     } else if (d.type === 'hole') {
       // нора: тёмная яма и камни вокруг
       const hole = new THREE.Mesh(new THREE.CircleGeometry(d.r, 20), new THREE.MeshBasicMaterial({ color: 0x080605 }));
@@ -144,6 +155,17 @@ function makeProp(p, group, out) {
       const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.3, 3.4, 6), mat); tr.position.y = 1.7; g.add(tr);
       for (let i = 0; i < 4; i++) { const br = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.1, 1.6, 5), mat); br.position.set(0, rnd(2, 3.2), 0); br.rotation.set(rnd(0.5, 1.1), Math.random() * 6, 0); br.translateY(0.7); g.add(br); }
       g.traverse(o => { if (o.isMesh) o.castShadow = true; }); g.position.set(p.x, 0, p.z); group.add(g);
+      break;
+    }
+    case 'wall': {
+      // обломок стены разрушенного дома
+      const w = new THREE.Mesh(new THREE.BoxGeometry(p.rot ? 0.7 : p.w, p.h, p.rot ? p.w : 0.7), M({ map: tex(pick(['tex_brick', 'tex_concrete']), Math.max(1, p.w / 3), Math.max(1, p.h / 3)) }));
+      w.position.set(p.x, p.h / 2, p.z); w.castShadow = w.receiveShadow = true; group.add(w);
+      break;
+    }
+    case 'crate': {
+      const c = new THREE.Mesh(new THREE.BoxGeometry(p.s, p.s, p.s), M({ map: tex('tex_wood', 1, 1) }));
+      c.position.set(p.x, p.s / 2, p.z); c.rotation.y = p.x % 1.3; c.castShadow = c.receiveShadow = true; group.add(c);
       break;
     }
     case 'rock': {

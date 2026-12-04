@@ -99,7 +99,7 @@ canvas{display:block}
 .lab .chip button{background:none;border:0;color:#f88;margin-left:4px}
 .lab-note{font-size:12px!important;color:#a99}.lab-res{font-size:13px;line-height:1.5;background:#1d140c;border-radius:8px;padding:8px;margin-top:6px}
 
-#minimap{position:fixed;top:56px;right:8px;width:132px;height:132px;border-radius:10px;z-index:5;pointer-events:none;opacity:.92}
+#minimap{position:fixed;top:56px;right:8px;width:132px;height:132px;border-radius:10px;z-index:5;opacity:.92;cursor:pointer}
 #hQuest{margin-top:5px;font-size:12px;color:#ffd98a;line-height:1.3}
 #hQuest:empty{display:none}
 .panel h3{color:#f0c070;font-size:15px;margin:12px 0 4px}
@@ -234,3 +234,22 @@ body.fighting #minimap, body.fighting #topbtns, body.fighting #hud, body.fightin
 .bdbg{padding:2px 8px;font-size:14px;border-radius:8px;border:1px solid #6b4a2a;background:#2a1c12;color:#fff}
 .cdbg{position:fixed;left:4px;top:4px;z-index:30;max-width:96vw;white-space:pre-wrap;font:11px/1.35 monospace;color:#e8ffe0;background:rgba(0,0,0,.62);padding:4px 6px;border-radius:6px;pointer-events:none}
 body.fighting #debug{display:none!important}
+
+/* 0.13: карта Города */
+#citymap{position:fixed;inset:0;z-index:40;background:#0c0b0a;display:none;touch-action:none}
+#citymap.open{display:block}
+#citymap canvas{position:absolute;inset:0;width:100%;height:100%}
+#citymap .cm-top{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:10px;padding:8px 10px;background:linear-gradient(#120c08f0,#120c0800);color:#e8d2a8}
+#citymap .cm-top b{font-size:17px}
+#citymap .cm-hint{flex:1;font-size:12px;color:#a89070}
+#citymap .cm-close,#citymap .cm-me-btn,#citymap .cm-city{width:40px;height:40px}
+#citymap .cm-legend{position:absolute;left:8px;top:54px;display:flex;flex-wrap:wrap;gap:8px;font-size:11px;color:#cdb894;max-width:70vw}
+#citymap .cm-legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:3px;vertical-align:middle}
+#citymap .cm-legend i.me{background:#fff;border:2px solid #000}
+#citymap .cm-info{position:absolute;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));background:#1a120cf2;border:1px solid #6b4a2a;border-radius:10px;padding:8px 10px;color:#e8dcc6;font-size:13px;line-height:1.4;max-height:34vh;overflow:auto}
+#citymap .cm-info:empty{display:none}
+#citymap .cm-xy,#citymap .cm-sub{color:#a89070;font-size:12px}
+#citymap .cm-me{color:#fff}
+#citymap .cm-b{margin-top:4px}
+#citymap .cm-r{margin-top:4px;color:#8fd6e0}
+@media (max-width:420px){#citymap .cm-hint{display:none}}
