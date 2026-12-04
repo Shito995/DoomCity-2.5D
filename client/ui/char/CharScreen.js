@@ -38,6 +38,7 @@ export class CharScreen {
     const body = this.el.querySelector('.csbody');
     if (!this.cur) { body.innerHTML = '<div class="csload">Загрузка…</div>'; body.scrollTop = 0; this.cur = new (TABS.find(t => t[0] === tab)[3])(this); }
     body.className = 'csbody tab-' + tab;
+    body.scrollLeft = 0;
     const ok = await this.cur.render(body);
     if (ok === false && !same) this.close();
   }

@@ -322,16 +322,19 @@ body.hud-hidden #mapbox{top:6px}
 .mframe::before{content:"";position:absolute;inset:3px;pointer-events:none;border-radius:7px;z-index:0;
   background:radial-gradient(circle at 7px 7px,#d8a868 0 2.4px,#4a2e14 2.6px 3.4px,#0000 3.6px),radial-gradient(circle at calc(100% - 7px) 7px,#d8a868 0 2.4px,#4a2e14 2.6px 3.4px,#0000 3.6px),
   radial-gradient(circle at 7px calc(100% - 7px),#d8a868 0 2.4px,#4a2e14 2.6px 3.4px,#0000 3.6px),radial-gradient(circle at calc(100% - 7px) calc(100% - 7px),#d8a868 0 2.4px,#4a2e14 2.6px 3.4px,#0000 3.6px)}
-body.art-frame_metal .mframe{border:22px solid transparent;border-image:var(--art-frame_metal) 64 fill / 22px stretch;background:none;box-shadow:0 4px 16px #000c}
+body.art-frame_metal .mframe{border:18px solid transparent;border-image:var(--art-frame_metal) 56 fill / 18px stretch;background:none;box-shadow:0 4px 16px #000c;border-radius:0}
+body.art-frame_metal .cswrap{padding:2px}
+body.art-frame_metal .bagp{padding:0}
 body.art-frame_metal .mframe::before{display:none}
 body.art-tex_metal .mframe{background-image:var(--art-tex_metal)}
 .btn.main{background:linear-gradient(#b8782e,#7a4a1a);border-color:#f0b060;color:#fff3dc;text-shadow:0 1px 1px #000}
 .btn.danger{border-color:#8a3a20;color:#ffcfb0}
 .btn.wide{width:100%;text-align:center;display:flex;align-items:center;justify-content:center;gap:8px}
 .btn:not(:disabled):active,.nbtn:active{box-shadow:0 0 12px #f0a04099,inset 0 0 8px #f0a04066}
-body.art-btn_normal .btn{border:10px solid transparent;border-image:var(--art-btn_normal) 24 fill / 10px stretch;background:none;padding:2px 8px}
-body.art-btn_active .btn:not(:disabled):active,body.art-btn_active .btn.main{border-image-source:var(--art-btn_active)}
-body.art-btn_disabled .btn:disabled{border-image-source:var(--art-btn_disabled);opacity:1;filter:grayscale(.6) brightness(.7)}
+/* рисованные кнопки — в окне персонажа и карточке предмета (бой и остальные окна не трогаем) */
+body.art-btn_normal :is(#charScreen,#itemCard) .btn{border:12px solid transparent;border-image:var(--art-btn_normal) 20 fill / 12px stretch;background:none;padding:0 4px;box-shadow:none;text-shadow:0 1px 2px #000}
+body.art-btn_active :is(#charScreen,#itemCard) .btn:not(:disabled):active,body.art-btn_active :is(#charScreen,#itemCard) .btn.main{border-image-source:var(--art-btn_active);color:#fff6e0}
+body.art-btn_disabled :is(#charScreen,#itemCard) .btn:disabled{border-image-source:var(--art-btn_disabled);opacity:.85;filter:grayscale(.3) brightness(.8)}
 
 /* ===== окно персонажа ===== */
 #charScreen{position:fixed;inset:0;z-index:40;background:#000a;display:flex;align-items:center;justify-content:center;padding:calc(4px + env(safe-area-inset-top)) 4px calc(4px + env(safe-area-inset-bottom))}
@@ -348,7 +351,7 @@ body.cs-open #topbtns, body.cs-open #hud, body.cs-open #mapbox, body.cs-open #ac
   background:linear-gradient(#3a2a1c,#1e150e);border:2px solid #5a3f22;border-bottom-color:#2a1d12;border-radius:9px 9px 3px 3px;box-shadow:inset 0 1px 0 #ffffff14}
 .cstabs button .oico{width:24px;height:24px;margin:0}
 .cstabs button.on{background:linear-gradient(#9a6a32,#5a3a18);border-color:var(--brass);color:#fff3dc;box-shadow:0 0 10px #f0a04055,inset 0 1px 0 #ffffff33}
-body.art-tab_off .cstabs button{border:10px solid transparent;border-image:var(--art-tab_off) 24 fill / 10px stretch;background:none}
+body.art-tab_off .cstabs button{border:12px solid transparent;border-image:var(--art-tab_off) 20 fill / 12px stretch;background:none;box-shadow:none;border-radius:0}
 body.art-tab_on .cstabs button.on{border-image-source:var(--art-tab_on)}
 .csbody{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;padding:2px;overscroll-behavior:contain}
 .csload{padding:30px;text-align:center;color:#b8a98f}
@@ -365,7 +368,11 @@ body.art-tab_on .cstabs button.on{border-image-source:var(--art-tab_on)}
 .eslot .sil{width:70%;height:70%;margin:0;opacity:.75}
 .eslot .slab{position:absolute;left:0;right:0;bottom:-1px;font-size:8.5px;line-height:1;color:#9a8670;text-align:center;pointer-events:none;text-shadow:0 0 2px #000}
 .eslot.full .slab{display:none}
-body.art-slot_frame .eslot{border:8px solid transparent;border-image:var(--art-slot_frame) 20 fill / 8px stretch;background:none;padding:0}
+body.art-slot_frame .eslot,body.art-slot_frame .cell{border:7px solid transparent;border-image:var(--art-slot_frame) 22 fill / 7px stretch;background:none;padding:2px;border-radius:0;box-shadow:none}
+body.art-slot_frame .eslot.full,body.art-slot_frame .cell.full{filter:drop-shadow(0 0 3px #f0a04055)}
+body.art-slot_frame .cell.sel,body.art-slot_frame .eslot.sel{filter:drop-shadow(0 0 5px #ffd070) brightness(1.15)}
+body.art-slot_frame .cell.fit{filter:drop-shadow(0 0 5px #7fdc6c)}
+body.art-slot_frame .cell.free{opacity:.7}
 em.cnt{position:absolute;right:2px;bottom:2px;font:700 11px/1 Arial;color:#fff;background:#000c;border:1px solid #6a4a28;border-radius:6px;padding:1px 4px;font-style:normal}
 em.clip{position:absolute;left:2px;top:2px;font:700 10px/1 Arial;color:#ffd98a;background:#000c;border-radius:4px;padding:1px 3px;font-style:normal}
 .wbar{position:absolute;left:4px;right:4px;bottom:3px;height:4px;background:#000;border-radius:2px;overflow:hidden;box-shadow:0 0 0 1px #0008}
@@ -426,7 +433,7 @@ body.art-bg_ruins .eqstage{background:linear-gradient(#0000 60%,#120c08d0),var(-
 .paper{position:relative;color:var(--ink);padding:12px 14px 14px;border-radius:4px;font-size:13.5px;
   background:radial-gradient(60% 40% at 80% 70%,#8a5a2a33,#0000 70%),radial-gradient(40% 30% at 15% 20%,#6a3a1a22,#0000 70%),linear-gradient(#e2cfa4,#d2b886);
   box-shadow:inset 0 0 0 1px #6a4a2a88,inset 0 0 30px #6a3a1a88,0 2px 8px #000a}
-body.art-frame_paper .paper{border:18px solid transparent;border-image:var(--art-frame_paper) 48 fill / 18px stretch;background:none;box-shadow:none}
+body.art-frame_paper .paper{border:16px solid transparent;border-image:var(--art-frame_paper) 48 fill / 16px stretch;background:none;box-shadow:none;padding:6px 6px 8px}
 body.art-tex_paper .paper{background:var(--art-tex_paper) center/cover}
 .dtop{display:flex;gap:10px;align-items:stretch;margin-bottom:6px}
 .dport{flex:none;width:86px;height:86px;border:3px solid #3a2a1c;border-radius:4px;background:radial-gradient(#5a4a3a,#1a1410);overflow:hidden;box-shadow:0 2px 4px #0008}
@@ -471,3 +478,25 @@ body.art-tex_paper .paper{background:var(--art-tex_paper) center/cover}
 @media (max-width:370px){ .eq{--sl:50px} .cstabs button{font-size:13px;gap:3px} .cstabs button .oico{width:20px;height:20px} }
 .paper svg.oico g[stroke]{stroke:#5a3412}
 .paper .drow b .fam{color:var(--ink)}
+.eslot img.sil{opacity:.55;filter:grayscale(1) brightness(.7)}
+.cell.lock img.sil{filter:grayscale(1) brightness(.6)}
+body.art-tex_metal .csbody.tab-perks,body.art-tex_metal .eqbar span{background-image:linear-gradient(#0009,#000a),var(--art-tex_metal)}
+body.art-btn_normal .bagact .btn{border-width:9px;font-size:12px;padding:6px 0;gap:2px;min-width:0;overflow:hidden;white-space:nowrap}
+body.art-btn_normal .bagact .oico{width:15px;height:15px}
+body.art-btn_normal .icacts .btn{border-width:10px}
+.cstabs button{min-width:0;overflow:hidden;white-space:nowrap}
+.cstabs button span{overflow:hidden;text-overflow:ellipsis}
+.cswrap>*{min-width:0}
+@media (max-width:420px){ .bagact .oico{display:none} }
+@media (max-width:380px){
+  body.art-tab_off .cstabs button{border-width:8px}
+  .cstabs button{font-size:12.5px;gap:3px;height:40px}
+  .cstabs button .oico{width:18px;height:18px}
+}
+@media (max-width:430px){
+  body.art-tab_off .cstabs button{border-width:7px}
+  .cstabs{gap:2px}
+  .cstabs button{font-size:13px;gap:3px;padding:0}
+  .cstabs button .oico{width:18px;height:18px}
+}
+@media (max-width:380px){ .cstabs button .oico{display:none} }
