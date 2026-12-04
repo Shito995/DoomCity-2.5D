@@ -63,6 +63,13 @@ export class WorldCollision {
       for (const o of this._obstacles(cx, cy) || []) if (o.maxX > minX && o.minX < maxX && o.maxZ > minZ && o.minZ < maxZ) out.push(o);
     return out;
   }
+  // Только постройки и предметы (без края мира) — для «вытаскивания» бойца из дома
+  inObstacle(x, z, r = 0) {
+    const c = worldToChunk(x, z);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++)
+      for (const o of this._obstacles(c.cx + i, c.cy + j) || []) if (x + r > o.minX && x - r < o.maxX && z + r > o.minZ && z - r < o.maxZ) return true;
+    return false;
+  }
   isBlocked(x, z, r = 0) {
     for (const [dx, dz] of [[0, 0], [-r, -r], [r, -r], [-r, r], [r, r]]) {
       if (!this.exists(x + dx, z + dz)) return true;

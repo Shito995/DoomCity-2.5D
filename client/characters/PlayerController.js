@@ -44,11 +44,27 @@ export class PlayerController {
 
   setWeapon(id) { if (this.mesh.userData.wpnId !== id) attachWeapon(this.mesh, id); }
 
+  // 0.14.11: боец оказался внутри постройки или предмета (поле боя оригинала не знает стен — бой мог идти «сквозь» дом).
+  // Ищем ближайшее свободное место кольцами вокруг и ставим туда. Только графика: место в игре (клетка) не меняется.
+  unstick() {
+    const p = this.mesh.position, r = CLIENT_CONFIG.playerRadius, w = this.world;
+    if (!w.collision?.exists(p.x, p.z) || !w.collision.inObstacle(p.x, p.z, r * 0.5)) return false;
+    for (let d = 0.5; d <= 60; d += 0.5) {
+      const n = Math.max(12, Math.round(d * 8));
+      for (let i = 0; i < n; i++) {
+        const a = i / n * Math.PI * 2, x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d;
+        if (!w.isBlocked(x, z, r + 0.1)) { this.teleport(x, z); return true; }
+      }
+    }
+    return false;
+  }
+
   goTo(p, door = null) { this.target = new THREE.Vector3(p.x, 0, p.z); this.pendingDoor = door; }
 
   update(dt) {
     const m = this.mesh;
     if (!this.enabled) { this.target = null; return; }
+    if (!this._unstickT || (this._unstickT -= dt) <= 0) { this._unstickT = 0.5; this.unstick(); }   // раз в полсекунды: не застрял ли
     let mv = null;
     const kd = this.input.keyDirection();
     if (kd) { mv = kd; this.target = null; this.pendingDoor = null; }

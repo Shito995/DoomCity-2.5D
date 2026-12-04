@@ -72,3 +72,22 @@ describe('Чанки: одна клетка карты оригинала = од
     expect(again['52_-3'].props).toEqual(CHUNKS['52_-3'].props);
   });
 });
+
+import { WorldCollision as WC2 } from '../core/world/WorldCollision.js';
+describe('0.14.11: внутри постройки', () => {
+  it('inObstacle видит только постройки, не край мира', () => {
+    const wc = new WC2(() => null);
+    expect(wc.inObstacle(5, 5, 0.3)).toBe(false);
+    expect(wc.isBlocked(5, 5, 0.3)).toBe(true);   // нет клетки — край мира
+  });
+  it('центр постройки — внутри препятствия, рядом с ней есть свободное место', () => {
+    const c = START_CHUNK;
+    const def = CHUNKS[chunkKey(c.cx, c.cy)];
+    const b = def.buildings.find(x => x.w && x.d);
+    const p = localToWorld(c.cx, c.cy, b.x, b.z);
+    expect(col.inObstacle(p.x, p.z, 0.2)).toBe(true);
+    let free = false;
+    for (let d = 0.5; d <= 24 && !free; d += 0.5) for (let i = 0; i < 16 && !free; i++) { const a = i / 16 * Math.PI * 2; free = !col.isBlocked(p.x + Math.cos(a) * d, p.z + Math.sin(a) * d, 0.4); }
+    expect(free).toBe(true);
+  });
+});

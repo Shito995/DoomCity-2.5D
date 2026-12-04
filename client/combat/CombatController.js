@@ -214,6 +214,7 @@ export class CombatController {
       this.render.setFocus(this.player.position, true);
     }
     this.player.enabled = true;
+    this.player.unstick();   // после боя внутри дома — выйти на ближайшее свободное место
     this.render.setFocus(this.player.position);
     this.ui.setExploreUi(true);
     this.onEnd?.(res.data.result, { snapshot: s, defeat: this.lastDefeat, lab: !!res.data.lab });
