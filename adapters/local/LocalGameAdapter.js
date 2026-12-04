@@ -37,6 +37,7 @@ export class LocalGameAdapter {
       loadWeapon: () => g.loadWeapon(),
       unloadWeapon: () => g.unloadWeapon(),
       useItem: () => g.useItem(),
+      setAppearance: (p) => g.setAppearance(p),
       discardItem: (p) => g.discardItem(p),
       pickUpItem: (p) => g.pickUpItem(p),
       getPerks: () => g.getPerks(),

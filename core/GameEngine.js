@@ -319,6 +319,30 @@ export class GameEngine {
 
   getCharacterSheet() { return { sheet: this.chars.sheet(this.char) }; }
 
+  // 0.15.0: внешность и имя (Local — на телефоне; Online — сервер, player.appearance).
+  // Имя — по правилам логина php_game (IdentityInput::normalizeLogin): латинская буква, затем латиница/цифры, 3–16 знаков, не «mob…».
+  // Пол — game sex_id (1 муж., 2 жен.): влияет на звание (m1/m2) и вещи «только для мужчин/женщин».
+  // ⚠ В оригинале пол выбирается один раз при регистрации; в Local его можно сменить (OPEN_QUESTIONS #16).
+  setAppearance({ name, sexId, look }) {
+    const c = this.char;
+    if (name !== undefined) {
+      const n = String(name).trim();
+      if (!/^[A-Za-z][A-Za-z0-9]{2,15}$/.test(n) || n.toLowerCase().startsWith('mob'))
+        throw new GameError('BAD_NAME', 'Имя: 3–16 латинских букв и цифр, начинается с буквы (как логин в оригинале).');
+      c.name = n;
+    }
+    if (sexId !== undefined) {
+      if (![1, 2].includes(Number(sexId))) throw new GameError('BAD_SEX', 'Пол: 1 — мужской, 2 — женский');
+      c.sexId = Number(sexId);
+    }
+    if (look) {
+      const L = { skin: Math.max(0, Math.min(4, Number(look.skin) | 0)), hair: String(look.hair || '').slice(0, 32), hairColor: Math.max(0, Math.min(9, Number(look.hairColor) | 0)), beard: !!look.beard };
+      c.look = L;
+    }
+    c.lookSet = true;
+    return { appearance: { name: c.name, sexId: c.sexId, look: c.look } };
+  }
+
   // ---------- Семья ----------
   // Перенос com_map_action.pm::COM_END_KMB / php_game FactionChoiceService::join:
   // только новичок (Семья 10), только с 15 уровня, только Семьи 1–5, не в бою; затем перенос в столицу Семьи.
@@ -345,7 +369,7 @@ export class GameEngine {
 
   // Экран выбора Семьи блокирующий (в оригинале у join_faction.tmpl нет ни меню, ни ссылок):
   // пока новичок 15 уровня не выбрал Семью, разрешены только эти действия.
-  static FACTION_GATE_ALLOWED = new Set(['init', 'getWorldMap', 'getPlayer', 'getQuests', 'getInventory', 'itemInfo', 'getPerks', 'getChunk', 'getChunkMonsters', 'getCharacterSheet', 'getFactionStatus', 'chooseFaction', 'resetProgress',
+  static FACTION_GATE_ALLOWED = new Set(['init', 'getWorldMap', 'getPlayer', 'getQuests', 'getInventory', 'itemInfo', 'getPerks', 'getChunk', 'getChunkMonsters', 'getCharacterSheet', 'getFactionStatus', 'chooseFaction', 'resetProgress', 'setAppearance',
     'getCombat', 'finishCombat', 'combatSelectTarget', 'combatMove', 'combatAttack', 'combatApproach', 'combatRetreat', 'combatCancelLast',
     'combatRandomTarget', 'combatReload', 'combatUseMedkit', 'combatWait', 'combatEndTurn', 'combatFlee', 'debugAddSkill']);
   gate(method) {

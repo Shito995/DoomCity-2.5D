@@ -32,7 +32,7 @@ export class InventoryTab {
         <div class="bagp mframe"><div class="baghead"><b>Сумка</b><span class="bagn"></span><span class="vsw"><button data-view="grid" title="Сеткой">${uiIcon('view_grid')}</button><button data-view="list" title="Списком">${uiIcon('view_list')}</button></span></div>
         <div class="bagf"></div><div class="bagcells"></div><div class="bagact"></div><div class="ground"></div></div>`;
       this.preview?.dispose();
-      try { this.preview = new HeroPreview(this.body.querySelector('.eqstage')); } catch { this.preview = null; }   // нет WebGL — без модели
+      try { this.preview = new HeroPreview(this.body.querySelector('.eqstage'), { sexId: this.api.player?.sexId, look: this.api.player?.look || {} }); } catch { this.preview = null; }   // нет WebGL — без модели
       this._bind(this.body);
     }
     this._fill();

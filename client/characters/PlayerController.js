@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { makeHuman, animModel, attachWeapon } from './models.js';
+import { makeHuman, animModel, attachWeapon, weaponMesh } from './models.js';
+import { HeroAvatar } from './HeroAvatar.js';
+import { gearColors } from './itemColor.js';
 import { PLAYER_VISUAL, heroLook } from './visuals.js';
 import { attachHeroSprite, removeHeroSprite, hasHeroSprite } from './heroSprite.js';
 import { CLIENT_CONFIG } from '../config.js';
@@ -15,6 +17,8 @@ export class PlayerController {
     this.mesh = makeHuman(PLAYER_VISUAL.colors);
     this.mesh.rotation.y = Math.PI;
     render.scene.add(this.mesh);
+    // 0.15.0: 3D-герой поверх простой модели; пока грузится — видна простая
+    this.avatar = this.mesh.userData.avatar = new HeroAvatar(this.mesh);
     this.target = null;
     this.pendingDoor = null;
     this.nearDoor = null;
@@ -35,14 +39,37 @@ export class PlayerController {
   }
 
   // Облик по Семье (только графика). Нет спрайта — остаётся low-poly модель.
+  // Внешность из снимка игрока (пол, кожа, причёска) и надетая одежда
+  setAppearance(p) {
+    if (!p) return;
+    this.avatar.build(p.sexId || 1, p.look || {}).then(() => {
+      for (const ch of this.mesh.children) if (ch !== this.avatar.model) ch.visible = false;   // прячем простую модель
+      removeHeroSprite(this.mesh); this.lookId = undefined;
+      this.setWeapon(this._wpn, true);
+      if (this._wear) this.setGear(this._wear, true);
+    }).catch(e => console.warn('3D-герой не загрузился', e));
+  }
+  setGear(wear, force = false) {
+    const key = JSON.stringify(wear || {});
+    if (!force && key === this._wearKey) return;
+    this._wear = wear; this._wearKey = key;
+    gearColors(wear || {}).then(g => this.avatar.setGear(g));
+  }
+
   setLook(familyId) {
+    if (this.avatar.ready) return;   // свой 3D-герой важнее рисованного облика Семьи
     if (this.lookId === familyId) return;
     this.lookId = familyId;
     const look = heroLook(familyId);
     if (look && hasHeroSprite(look.key)) attachHeroSprite(this.mesh, look); else removeHeroSprite(this.mesh);
   }
 
-  setWeapon(id) { if (this.mesh.userData.wpnId !== id) attachWeapon(this.mesh, id); }
+  setWeapon(id, force = false) {
+    if (!force && this.mesh.userData.wpnId === id && this._wpn === id) return;
+    this._wpn = id;
+    attachWeapon(this.mesh, id);
+    this.avatar.setWeapon(id != null ? weaponMesh(id) : null);
+  }
 
   // 0.14.11: боец оказался внутри постройки или предмета (поле боя оригинала не знает стен — бой мог идти «сквозь» дом).
   // Ищем ближайшее свободное место кольцами вокруг и ставим туда. Только графика: место в игре (клетка) не меняется.

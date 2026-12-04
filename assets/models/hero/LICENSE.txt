@@ -1,0 +1,2 @@
+Quaternius — Universal Base Characters [Standard], CC0 1.0 (https://quaternius.com/packs/universalbasecharacters.html).
+Переупакованы в GLB: текстуры 1024/512 WebP, геометрия без сжатия (одежда строится из неё) (tools: gltf-transform).

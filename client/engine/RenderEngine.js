@@ -201,7 +201,8 @@ export class RenderEngine {
     return this.tween(0.32, k => {
       a.position.copy(from).addScaledVector(dir, Math.sin(k * Math.PI) * 0.6);
       if (arm) arm.rotation.x = -Math.sin(k * Math.PI) * 1.8;
-    });
+      const av = a.userData.avatar; if (av?.ready) { av.swing = Math.sin(k * Math.PI); av.pose(0, false); }
+    }).then(() => { const av = a.userData.avatar; if (av) av.swing = 0; });
   }
 
   shot(a, b) {

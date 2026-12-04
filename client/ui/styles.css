@@ -520,3 +520,25 @@ body.art-btn_normal .icacts .btn{border-width:10px}
 .panel{position:relative}
 .mclose{position:sticky;top:-8px;float:right;margin:-6px -6px 0 8px;width:38px;height:38px;border-radius:50%;border:2px solid #8a5e30;background:linear-gradient(#4a3520,#2a1d12);color:#f3dcb0;font:700 18px/1 Arial;cursor:pointer;z-index:2;box-shadow:0 2px 6px #000a}
 .mclose:active{transform:scale(.94)}
+
+/* ===== 0.15.0: окно «Внешность героя» ===== */
+#lookScreen{position:fixed;inset:0;z-index:41;background:#000a;display:flex;align-items:center;justify-content:center;padding:calc(4px + env(safe-area-inset-top)) 4px calc(4px + env(safe-area-inset-bottom))}
+#lookScreen[hidden]{display:none}
+.lkwrap{width:min(100%,560px);height:100%;max-height:980px;display:flex;flex-direction:column;padding:8px;gap:6px;overflow:hidden}
+.lkwrap>*{position:relative;z-index:1}
+.lkwrap h2{text-align:center;color:var(--brass-l);font-size:19px;margin:2px 0}
+.lkstage{position:relative;flex:0 0 42%;min-height:220px;border-radius:10px;overflow:hidden;border:2px solid #3a2a1c;box-shadow:inset 0 0 30px #000;background:radial-gradient(90% 60% at 50% 20%,#5a3a20 0,#2a1a10 55%,#120c08 100%)}
+body.art-bg_ruins .lkstage{background:linear-gradient(#0000 60%,#120c08d0),var(--art-bg_ruins) center/cover}
+.lkstage canvas.hp3d{position:absolute;inset:0;width:100%!important;height:100%!important;cursor:grab}
+.lkctl{flex:1;overflow-y:auto;overflow-x:hidden;padding:2px 4px}
+.lkrow{margin:6px 0 8px}
+.lkt{color:var(--brass-l);font-size:13px;font-weight:700;margin-bottom:4px}
+.lkopts{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.lkopts input{width:100%;height:42px;border-radius:8px;border:2px solid #7a5830;background:#120c08;color:#fff3dc;font:600 17px inherit;font-family:inherit;padding:0 12px}
+.lkerr{color:#ff8a6a;font-size:12px;min-height:14px;width:100%}
+.chip{height:38px;padding:0 12px;border-radius:8px;border:2px solid #5a3f22;background:linear-gradient(#3a2a1c,#1e150e);color:#d9c39a;font:600 13.5px inherit;font-family:inherit;cursor:pointer}
+.chip.on{background:linear-gradient(#b8782e,#7a4a1a);border-color:#f0b060;color:#fff}
+.sw{width:38px;height:38px;border-radius:50%;border:3px solid #3a2a1c;cursor:pointer;box-shadow:inset 0 0 0 2px #0006}
+.sw.on{border-color:#ffd070;box-shadow:0 0 10px #f0a040aa}
+.lknote{font-size:11.5px;color:#a8977c;margin-top:4px}
+.lkfoot{display:flex;gap:6px}.lkfoot .btn{margin:0;height:46px;font-size:16px}

@@ -27,6 +27,9 @@ npm run build:standalone-dev  # один файл dist-standalone-dev/index.html
 `android-shell/` — оболочка Android, открывающая версию для тестировщиков с сайта. Собирается на GitHub
 (`.github/workflows/apk.yml`), готовый файл — в релизе `tester-apk`. Адрес игры меняется при ручном запуске сборки.
 
+## Сторонние ресурсы
+`assets/models/hero/` — Quaternius «Universal Base Characters» [Standard], лицензия CC0 1.0 (свободно, без указания автора).
+
 ## Структура
 ```
 client/      графический клиент: engine/ world/ characters/ combat/ ui/

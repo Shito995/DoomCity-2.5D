@@ -9,8 +9,8 @@ import { SkillsTab } from './SkillsTab.js';
 const TABS = [['sheet', 'Персонаж', 'nav_hero', DossierTab], ['inv', 'Инвентарь', 'nav_bag', InventoryTab], ['perks', 'Умения', 'tab_skills', SkillsTab]];
 
 export class CharScreen {
-  constructor({ api, toast, devReset = () => false, onClose }) {
-    Object.assign(this, { api, toast, onClose });
+  constructor({ api, toast, devReset = () => false, onClose, openLook }) {
+    Object.assign(this, { api, toast, onClose, openLook });
     this._devReset = devReset;
     this.isOpen = false;
     const el = this.el = document.createElement('div');

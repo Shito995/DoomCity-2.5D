@@ -138,6 +138,7 @@ export class CharacterSystem {
       faction: f ? { id: f.factionId, name: f.name, color: f.color || null } : null,
       // 0.14: шапка как в main.tmpl -- имя [уровень], звание по рейтингу (GAME/Init.pm get_rank, m1/m2 по полу), Семья
       name: c.name || 'Странник', sexId: c.sexId || 1, rating: c.rating || 0,
+      look: c.look || null, lookSet: !!c.lookSet, wear: { ...(c.wear || {}) },   // 0.15.0: облик героя и надетая одежда (только для картинки)
       rank: (() => { const r = rankOf(c.factionId, c.rating || 0); return r ? { id: r.rankId, name: (c.sexId === 2 ? r.nameF : r.name) || r.name } : null; })(),
       bonus: d.bonus,
       mustChooseFaction: this.mustChooseFaction(c),

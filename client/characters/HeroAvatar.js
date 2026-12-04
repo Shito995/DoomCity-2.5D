@@ -1,0 +1,283 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { SkeletonUtils } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import heroM from '../../assets/models/hero/hero_m.glb?url';
+import heroF from '../../assets/models/hero/hero_f.glb?url';
+import hairUrl from '../../assets/models/hero/hair.glb?url';
+import skinML from '../../assets/models/hero/skin_m_light.webp?url';
+import skinMD from '../../assets/models/hero/skin_m_dark.webp?url';
+import skinFL from '../../assets/models/hero/skin_f_light.webp?url';
+import skinFD from '../../assets/models/hero/skin_f_dark.webp?url';
+
+// 3D-герой (0.15.0): модели Quaternius «Universal Base Characters» (CC0) — мужчина и женщина, кожа, причёски.
+// Только внешний вид: пол, имя и облик приходят из API (snapshot.sexId / name / look), правила игры не трогаем.
+// Анимаций в наборе нет — позы и ходьба делаются поворотом костей в коде (стойка, шаг, дыхание).
+// Одежда — «оболочки»: части тела (по костям) чуть раздутые и окрашенные в цвет надетой вещи.
+
+export const SKIN_TONES = [   // в наборе «light/dark» — это цвет белья; тон кожи задаём оттенком (умножение цвета)
+  { id: 0, name: 'Светлая', tint: 0xffffff },
+  { id: 1, name: 'Смуглая', tint: 0xe6c0a0 },
+  { id: 2, name: 'Загорелая', tint: 0xc89270 },
+  { id: 3, name: 'Тёмная', tint: 0x8a5a3c },
+  { id: 4, name: 'Очень тёмная', tint: 0x5a3a28 }
+];
+// Причёски из набора; beard — борода (только мужская), none — лысый
+export const HAIRSTYLES = {
+  1: [['none', 'Лысый'], ['Hair_Buzzed', 'Короткая'], ['Hair_SimpleParted', 'С пробором'], ['Hair_Long', 'Длинная']],
+  2: [['Hair_BuzzedFemale', 'Короткая'], ['Hair_Buns', 'Пучки'], ['Hair_Long', 'Длинная'], ['Hair_SimpleParted', 'С пробором'], ['none', 'Лысая']]
+};
+export const HAIR_COLORS = [0x2a1d14, 0x5a3a20, 0x8a6a3a, 0xc8a060, 0x9a9a9a, 0x7a2a1a];
+export const DEFAULT_LOOK = { skin: 0, hair: 'Hair_Buzzed', hairColor: 0, beard: false };
+export const normLook = (sexId, look = {}) => {
+  const l = { ...DEFAULT_LOOK, ...look };
+  const list = HAIRSTYLES[sexId === 2 ? 2 : 1];
+  if (!list.some(h => h[0] === l.hair)) l.hair = list[0][0] === 'none' ? list[1][0] : list[0][0];
+  if (sexId === 2) l.beard = false;
+  return l;
+};
+
+let assets = null;
+export function loadHeroAssets() {
+  if (assets) return assets;
+  const L = new GLTFLoader(), TL = new THREE.TextureLoader();
+  const gltf = (u) => new Promise((res, rej) => L.load(u, res, undefined, rej));
+  // Игра рисует без sRGB-преобразования (как и вся остальная графика) — текстуры берём «как есть», иначе герой темнее мира
+  const tex = (u) => new Promise((res) => TL.load(u, (t) => { t.flipY = false; res(t); }, undefined, () => res(null)));
+  const linear = (g) => { g.scene.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) for (const k of ['map', 'emissiveMap']) if (m[k]) { m[k].encoding = THREE.LinearEncoding; m[k].needsUpdate = true; } }); return g; };
+  assets = Promise.all([gltf(heroM), gltf(heroF), gltf(hairUrl), tex(skinML), tex(skinMD), tex(skinFL), tex(skinFD)])
+    .then(([m, f, hair, ml, md, fl, fd]) => ({ body: { 1: linear(m), 2: linear(f) }, hair: linear(hair), skin: { 1: { light: ml, dark: md }, 2: { light: fl, dark: fd } } }));
+  return assets;
+}
+
+// Ткань: шум, чтобы одежда не была «пластиком»
+let fabricTex = null;
+function fabric() {
+  if (fabricTex) return fabricTex;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+  const g = cv.getContext('2d'); g.fillStyle = '#808080'; g.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 2600; i++) { const v = 100 + Math.random() * 60 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(Math.random() * 128, Math.random() * 128, 1 + Math.random() * 2, 1); }
+  for (let y = 0; y < 128; y += 3) { g.fillStyle = 'rgba(0,0,0,.06)'; g.fillRect(0, y, 128, 1); }
+  fabricTex = new THREE.CanvasTexture(cv); fabricTex.wrapS = fabricTex.wrapT = THREE.RepeatWrapping; 
+  return fabricTex;
+}
+
+// Части тела для одежды (по главной кости вершины)
+// компонент атрибута (в three 0.128 нет getComponent)
+const comp = (a, i, k) => k === 0 ? a.getX(i) : k === 1 ? a.getY(i) : k === 2 ? a.getZ(i) : a.getW(i);
+
+const REGION = {
+  shirt: /^(spine_0[123]|clavicle_|upperarm_|lowerarm_|neck_01)/,
+  pants: /^(pelvis|thigh_|calf_)/,
+  boots: /^(foot_|ball_)/,
+  gloves: /^(hand_|index_|middle_|pinky_|ring_|thumb_)/
+};
+
+export class HeroAvatar {
+  static SCALE = 1.12;   // рост ≈ 2 м — как прежняя модель (двери, камера, поле боя рассчитаны на неё)
+  // root — группа героя (её двигает PlayerController); внутри — скелетная модель
+  constructor(root) {
+    this.root = root;
+    this.ready = false;
+    this.key = null;
+    this.t = Math.random() * 10;
+  }
+
+  async build(sexId = 1, look = {}) {
+    const A = await loadHeroAssets();
+    const sex = sexId === 2 ? 2 : 1, l = normLook(sex, look);
+    const key = JSON.stringify([sex, l]);
+    if (key === this.key) return;
+    this.key = key;
+    if (this.model) { this.root.remove(this.model); this._dispose(this.model); }
+    this.body = null;
+    const m = this.model = SkeletonUtils.clone(A.body[sex].scene);
+    m.name = 'heroAvatar';
+    m.scale.setScalar(HeroAvatar.SCALE);
+    const bones = this.bones = {};
+    m.traverse(o => {
+      if (o.isBone) bones[o.name] = o;
+      if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; o.material = o.material.clone(); }
+      if (o.isSkinnedMesh && (!this.body || o.geometry.attributes.position.count > this.body.geometry.attributes.position.count)) this.body = o;   // тело — самая большая сетка
+    });
+    // кожа: светлая/тёмная текстура набора + оттенок
+    const tone = SKIN_TONES[l.skin] || SKIN_TONES[0], bm = this.body.material;
+    const map = A.skin[sex].dark;   // тёмное бельё
+    if (map) { bm.map = map; bm.needsUpdate = true; }
+    bm.color.setHex(tone.tint);
+    bm.roughness = 0.75;
+    bm.emissive = new THREE.Color(0x24180f);   // чуть подсветить: в сумерках города кожа иначе почти чёрная
+    this.root.add(m);
+    m.updateMatrixWorld(true);
+    this._rest();
+    // причёска и борода — к кости головы
+    this._hair(A, l.hair, l.hairColor);
+    if (l.beard) this._hair(A, 'Hair_Beard', l.hairColor, true);
+    this.shells = {}; this.extras = {}; this.sockets = [];
+    this.ready = true;
+    this.pose(0, false);
+    if (this._pendingGear) this.setGear(this._pendingGear);
+    if (this._pendingWeapon !== undefined) this.setWeapon(this._pendingWeapon);
+  }
+
+  _hair(A, name, colorIdx, extra = false) {
+    if (!name || name === 'none') return;
+    let src = null;
+    A.hair.scene.traverse(o => { if (!src && o.name === name) src = o; });
+    if (!src) return;
+    const h = src.clone(true), head = this.bones.Head;
+    h.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.color.setHex(HAIR_COLORS[colorIdx] ?? HAIR_COLORS[0]); o.castShadow = true; } });
+    // причёски «Origin at 0» лежат в пространстве модели: переносим под кость головы, сохранив место
+    this.model.updateMatrixWorld(true);
+    h.applyMatrix4(new THREE.Matrix4().copy(head.matrixWorld).invert().multiply(this.model.matrixWorld));
+    head.add(h);
+    if (!extra) this.hairObj = h;
+  }
+
+  // Поза покоя модели: запоминаем повороты костей и их «родительские» повороты в пространстве модели
+  _rest() {
+    const inv = new THREE.Quaternion().copy(this.model.getWorldQuaternion(new THREE.Quaternion())).invert();
+    this.rest = {};
+    for (const [n, b] of Object.entries(this.bones)) {
+      const P = b.parent ? inv.clone().multiply(b.parent.getWorldQuaternion(new THREE.Quaternion())) : new THREE.Quaternion();
+      this.rest[n] = { q: b.quaternion.clone(), P, Pi: P.clone().invert() };
+    }
+    // с какой стороны (по X модели) левая рука
+    const v = new THREE.Vector3();
+    this.bones.upperarm_l.getWorldPosition(v); this.model.worldToLocal(v);
+    this.sideL = Math.sign(v.x) || 1;
+  }
+
+  // Повернуть кость на угол вокруг оси модели (поверх позы покоя); rs — список [ось, угол]
+  _rot(name, rs) {
+    const b = this.bones[name], r = this.rest[name];
+    if (!b || !r) return;
+    const R = new THREE.Quaternion();
+    for (const [ax, a] of rs) R.premultiply(new THREE.Quaternion().setFromAxisAngle(ax, a));
+    b.quaternion.copy(r.Pi).multiply(R).multiply(r.P).multiply(r.q);
+  }
+
+  // Поза: ph — фаза шага, moving — идёт ли; плюс дыхание
+  pose(ph, moving) {
+    if (!this.ready) return;
+    this.t = performance.now() / 1000;
+    const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
+    const s = moving ? Math.sin(ph) : 0, br = Math.sin(this.t * 1.7);
+    const sL = this.sideL, down = 1.3 + (moving ? 0 : br * 0.02);
+    const armSwing = moving ? s * 0.55 : Math.sin(this.t * 0.6) * 0.03;
+    // руки вниз (из позы «Т»), лёгкий изгиб в локтях, мах при ходьбе
+    this._rot('upperarm_l', [[Z, -sL * down], [X, -armSwing]]);
+    this._rot('upperarm_r', [[Z, sL * down], [X, armSwing]]);
+    this._rot('lowerarm_l', [[X, -0.25 - (moving ? Math.max(0, -s) * 0.3 : 0)]]);
+    this._rot('lowerarm_r', [[X, -0.25 - (moving ? Math.max(0, s) * 0.3 : 0)]]);
+    if (this.swing) this._rot('upperarm_r', [[Z, sL * (down - this.swing * 0.6)], [X, -this.swing * 1.7]]);   // удар в бою (RenderEngine.lunge)
+    // ноги
+    this._rot('thigh_l', [[X, moving ? -s * 0.55 : 0]]);
+    this._rot('thigh_r', [[X, moving ? s * 0.55 : 0]]);
+    this._rot('calf_l', [[X, moving ? Math.max(0, s) * 0.7 : 0]]);
+    this._rot('calf_r', [[X, moving ? Math.max(0, -s) * 0.7 : 0]]);
+    // корпус: дыхание и покачивание
+    this._rot('spine_02', [[X, br * 0.012], [Y, moving ? s * 0.08 : 0]]);
+    this._rot('Head', [[Y, moving ? -s * 0.05 : Math.sin(this.t * 0.4) * 0.06]]);
+    if (this.bones.pelvis) this.model.position.y = moving ? Math.abs(Math.cos(ph)) * 0.04 : 0;
+    this._alignSockets();
+  }
+
+  // Одежда по надетым вещам: { shirt: 0xRRGGBB|null, pants, boots, gloves }
+  setGear(gear) {
+    if (!this.ready) { this._pendingGear = gear; return; }
+    this._pendingGear = null;
+    for (const [part, color] of Object.entries(gear)) {
+      if (part === 'helmet' || part === 'bag') { this._extra(part, color); continue; }
+      const sh = this.shells[part];
+      if (!color) { if (sh) sh.visible = false; continue; }
+      const mesh = sh || (this.shells[part] = this._shell(part));
+      if (!mesh) continue;
+      mesh.visible = true;
+      mesh.material.color.setHex(color);
+    }
+  }
+
+  // Оболочка: треугольники тела, все вершины которых принадлежат костям области, сдвинутые по нормали
+  _shell(part) {
+    const body = this.body, g = body.geometry, re = REGION[part];
+    const bonesArr = body.skeleton.bones, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
+    const n = g.attributes.position.count, inReg = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      let best = 0, bw = -1;
+      for (let k = 0; k < 4; k++) { const w = comp(sw, i, k); if (w > bw) { bw = w; best = comp(si, i, k); } }
+      inReg[i] = re.test(bonesArr[best]?.name || '') ? 1 : 0;
+    }
+    // треугольник берём, если хоть одна вершина в области — тогда между рубахой и штанами нет щели
+    const idx = g.index ? g.index.array : null, tris = [], used = new Uint8Array(n);
+    const cnt = idx ? idx.length : n;
+    for (let t = 0; t < cnt; t += 3) {
+      const a = idx ? idx[t] : t, b = idx ? idx[t + 1] : t + 1, c = idx ? idx[t + 2] : t + 2;
+      if (inReg[a] || inReg[b] || inReg[c]) { tris.push(a, b, c); used[a] = used[b] = used[c] = 1; }
+    }
+    if (!tris.length) return null;
+    const ng = new THREE.BufferGeometry();
+    const pos = g.attributes.position.clone(), nor = g.attributes.normal;
+    const inflate = part === 'shirt' ? 0.013 : part === 'pants' ? 0.009 : part === 'boots' ? 0.018 : 0.008;
+    for (let i = 0; i < n; i++) if (used[i]) pos.setXYZ(i, pos.getX(i) + nor.getX(i) * inflate, pos.getY(i) + nor.getY(i) * inflate, pos.getZ(i) + nor.getZ(i) * inflate);
+    ng.setAttribute('position', pos);
+    ng.setAttribute('normal', nor);
+    if (g.attributes.uv) ng.setAttribute('uv', g.attributes.uv);
+    ng.setAttribute('skinIndex', si); ng.setAttribute('skinWeight', sw);
+    ng.setIndex(tris);
+    const tex = fabric();
+    const mat = new THREE.MeshStandardMaterial({ color: 0x555555, roughness: 0.92, metalness: 0, map: tex, skinning: true, emissive: 0x161210 });   // skinning — для three 0.128
+    if (part === 'boots') { mat.roughness = 0.6; }
+    const sm = new THREE.SkinnedMesh(ng, mat);
+    sm.bind(body.skeleton, body.bindMatrix);
+    sm.castShadow = true; sm.frustumCulled = false;
+    body.parent.add(sm);
+    return sm;
+  }
+
+  // «Гнёзда» на костях, повёрнутые как сама модель (оружие, шлем, рюкзак): кости ориентированы по-разному,
+  // а вещи проще ставить в осях модели (Y — вверх, Z — вперёд).
+  _socket(boneName) {
+    const bone = this.bones[boneName], h = new THREE.Group();
+    bone.add(h); this.sockets.push({ h, bone });
+    return h;
+  }
+  _alignSockets() {
+    if (!this.sockets.length) return;
+    this.model.updateMatrixWorld(true);
+    const qm = this.model.getWorldQuaternion(new THREE.Quaternion()), qb = new THREE.Quaternion();
+    for (const { h, bone } of this.sockets) h.quaternion.copy(bone.getWorldQuaternion(qb).invert().multiply(qm));
+  }
+
+  // Оружие в правой руке: mesh из weaponMesh() (models.js) — его координаты даны от плеча, кисть на y = −0.74
+  setWeapon(mesh) {
+    if (!this.ready) { this._pendingWeapon = mesh; return; }
+    this._pendingWeapon = undefined;
+    if (this.weapon) { this.weapon.parent?.remove(this.weapon); this.sockets = this.sockets.filter(s => s.h !== this.weapon); this.weapon = null; }
+    if (!mesh) return;
+    const h = this.weapon = this._socket('hand_r');
+    h.position.set(0, 0.06, 0);
+    mesh.rotation.x += 0.45;   // остриём вперёд-вниз, как держат в опущенной руке
+    mesh.position.y += 0.74; mesh.position.multiplyScalar(0.9);
+    h.add(mesh);
+    this._alignSockets();
+  }
+
+  // Шлем и рюкзак — простые формы на костях (цвет — по картинке вещи)
+  _extra(kind, color) {
+    const cur = this.extras[kind];
+    if (cur) { cur.visible = !!color; if (color) cur.userData.mat.color.setHex(color); return; }
+    if (!color) return;
+    const mat = new THREE.MeshStandardMaterial({ color, roughness: kind === 'helmet' ? 0.5 : 0.9, metalness: kind === 'helmet' ? 0.35 : 0, map: kind === 'bag' ? fabric() : null });
+    const h = this._socket(kind === 'helmet' ? 'Head' : 'spine_03');
+    let m;
+    if (kind === 'helmet') { m = new THREE.Mesh(new THREE.SphereGeometry(0.135, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), mat); m.position.set(0, 0.085, 0.0); m.scale.set(1.05, 1.0, 1.15);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.012, 6, 20), mat); rim.rotation.x = Math.PI / 2; rim.position.y = 0.085; rim.scale.set(1.05, 1.15, 1); h.add(rim); }
+    else { m = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.36, 0.14), mat); m.position.set(0, -0.08, -0.17); }
+    m.castShadow = true; h.add(m);
+    h.userData.mat = mat;
+    this.extras[kind] = h;
+    this._alignSockets();
+  }
+
+  _dispose(o) { o.traverse(x => { if (x.isMesh) { x.geometry !== this.body?.geometry && x.geometry?.dispose?.(); } }); }
+}

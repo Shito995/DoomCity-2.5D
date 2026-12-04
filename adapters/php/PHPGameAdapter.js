@@ -26,7 +26,8 @@ export const PHP_ACTIONS = {
   unequipItem: 'item.remove',
   loadWeapon: 'item.load',
   unloadWeapon: 'item.unload',
-  useItem: 'item.use',                  // php_game /inventory/use (InventoryService::consume)
+  useItem: 'item.use',
+  setAppearance: 'player.appearance',   // ⚠ на сервере пока нет (0.11.x): имя и пол там задаются при регистрации                  // php_game /inventory/use (InventoryService::consume)
   discardItem: 'item.discard',          // game.loc_item
   pickUpItem: 'item.pickup',
   getPerks: 'perk.list',                // perk_info.tmpl

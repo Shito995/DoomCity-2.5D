@@ -9,6 +9,7 @@ import { CombatController } from './combat/CombatController.js';
 import { Hud } from './ui/Hud.js';
 import { applyUiArt } from './ui/OrigIcons.js';
 import { UpdateNotice } from './ui/UpdateNotice.js';
+import { AppearanceUI } from './ui/AppearanceUI.js';
 import { Modal, button, esc } from './ui/Modal.js';
 import { LabUI } from './ui/LabUI.js';
 import { QuestUI } from './ui/QuestUI.js';
@@ -45,11 +46,11 @@ export class GameClient {
       onCity: () => { if (!this.combat?.active) this.cityMap.open(); }
     });
     const modal = this.modal = new Modal();
-    modal.onClose = () => setTimeout(() => this.checkFaction(this.api.player), 0); // после любого окна — не пора ли выбрать Семью
+    modal.onClose = () => setTimeout(() => { this.checkFaction(this.api.player); this._syncLook(this.api.player); }, 0); // после любого окна — не пора ли выбрать Семью
     // версия для тестировщиков: раздела «Разработчик» в меню нет
     if (!this.devTools) document.querySelectorAll('#gmenu .msep, #gmenu .dev, #debug').forEach(el => el.remove());
     else new DebugPanel(api, { enabled: this.debugEnabled, look: { get: () => this.lookOverride(), set: (id) => this.setLookOverride(id) } });
-    api.on('player', (p) => { hud.update(p); this.player?.setWeapon(p.weapon.id); this.applyLook(); this.checkFaction(p); });
+    api.on('player', (p) => { hud.update(p); this.player?.setWeapon(p.weapon.id); this.player?.setGear(p.wear); this._syncLook(p); this.applyLook(); this.checkFaction(p); });
 
     this.monsters = new MonsterView({ render, world: null });
     const world = this.world = new ChunkManager({ api, render, monsters: this.monsters });
@@ -79,12 +80,14 @@ export class GameClient {
     bindItemCards(document.body, api, toast);   // картинка или название предмета → карточка
     api.on('player', (p) => { $('hQuest').textContent = p.quest?.goal ? 'Задание: ' + p.quest.goal.replace(/<[^>]+>/g, '') : ''; this.questSummary = p.quest; });
     this.character = new CharacterUI({ api, modal, toast, look: () => this.currentLook(),
-      devReset: () => api.adapterName !== 'php' && this.debugEnabled });   // сброс — только локальная разработка
+      devReset: () => api.adapterName !== 'php' && this.debugEnabled, openLook: () => this.appearance.open() });   // сброс — только локальная разработка
     this.lab = new LabUI({ api, modal, toast, onFight: (setup) => this.combat.startLab(setup) });
     // сброс персонажа — только локальный режим (в Online персонажем управляет сервер)
     if (api.adapterName === 'php') $('bReset')?.remove();
     else if ($('bReset')) $('bReset').onclick = async () => { if (!confirm('Сбросить персонажа и начать заново?')) return; const x = await api.resetProgress(); if (x.ok) location.reload(); };
     if ($('bLab')) $('bLab').onclick = () => { if (!this.combat.active && !this.faction.active) this.lab.open(); };
+    this.appearance = new AppearanceUI({ api, toast, onClose: () => modal.onClose?.() });
+    $('mLook').onclick = () => { if (!this.combat.active && !this.faction.active) this.appearance.open(); };
     this.faction = new FactionUI({ api, modal, toast, onJoined: (loc) => this.onFactionJoined(loc) });
 
     const init = await api.init();
@@ -114,7 +117,7 @@ export class GameClient {
     let pollT = 0;
     render.onUpdate((dt, t) => {
       this.minimap.update(dt);
-      const exploring = !this.combat.active && !modal.isOpen && !this.character.isOpen;
+      const exploring = !this.combat.active && !modal.isOpen && !this.character.isOpen && !this.appearance.isOpen;
       player.enabled = exploring;
       player.update(dt);
       if (exploring) {
@@ -135,13 +138,13 @@ export class GameClient {
     render.start();
     this.showIntro();
     // окна «Доступно обновление» / «Игра обновлена» — не в бою и не поверх других окон
-    this.updates = new UpdateNotice({ isBusy: () => this.combat.active || modal.isOpen || this.character.isOpen || this.faction.active });
+    this.updates = new UpdateNotice({ isBusy: () => this.combat.active || modal.isOpen || this.character.isOpen || this.faction.active || this.appearance.isOpen });
     this.started = true;
   }
 
   onTap(x, y) {
     if (this.combat.active) { this.combat.tap(x, y); return; }
-    if (this.modal.isOpen || this.character?.isOpen) return;
+    if (this.modal.isOpen || this.character?.isOpen || this.appearance?.isOpen) return;
     const R = this.render, P = this.player;
     const mons = [...this.monsters.items.values()].map(it => it.mesh);
     const mh = R.pick(x, y, mons, true);
@@ -212,6 +215,13 @@ export class GameClient {
   lookOverride() { try { const v = localStorage.getItem('doomcity_look'); return v ? Number(v) : null; } catch { return null; } }
   currentLook() { return this.lookOverride() ?? this.api.player?.faction?.id ?? null; }
   applyLook() { this.player?.setLook(this.currentLook()); }
+  // 0.15.0: 3D-герой по снимку игрока (пол и облик); первый запуск — окно «Внешность героя»
+  _syncLook(p) {
+    if (!this.player || !p) return;
+    const key = JSON.stringify([p.sexId, p.look]);
+    if (key !== this._lookKey) { this._lookKey = key; this.player.setAppearance(p); }
+    if (!p.lookSet && this.started && !this._lookAsked && !this.combat?.active && !this.modal.isOpen) { this._lookAsked = true; this.appearance.open({ first: true }); }
+  }
   setLookOverride(id) {
     try { id ? localStorage.setItem('doomcity_look', String(id)) : localStorage.removeItem('doomcity_look'); } catch {}
     this.applyLook();

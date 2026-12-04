@@ -55,3 +55,19 @@ describe('экран персонажа', () => {
     expect(PHP_ACTIONS.useItem).toBe('item.use');
   });
 });
+
+describe('0.15.0: внешность героя', () => {
+  it('имя по правилам логина оригинала, пол меняет звание, облик сохраняется', async () => {
+    const ad = new LocalGameAdapter({ seed: 3 }), api = new GameAPI(ad);
+    await api.init();
+    expect((await api.setAppearance({ name: 'Ёжик' })).ok).toBe(false);          // кириллица — нельзя (IdentityInput::normalizeLogin)
+    expect((await api.setAppearance({ name: 'mob777' })).ok).toBe(false);
+    expect((await api.setAppearance({ name: '1abc' })).ok).toBe(false);
+    const r = await api.setAppearance({ name: 'Hek', sexId: 2, look: { skin: 9, hair: 'Hair_Long', hairColor: 2, beard: true } });
+    expect(r.ok).toBe(true);
+    expect(r.player).toMatchObject({ name: 'Hek', sexId: 2, lookSet: true, rank: { name: 'Выжившая' } });
+    expect(r.player.look).toMatchObject({ skin: 4, hair: 'Hair_Long', hairColor: 2 });   // ограничено допустимым
+    const saved = ad.engine.save();
+    expect(saved.char).toMatchObject({ name: 'Hek', sexId: 2, lookSet: true });
+  });
+});

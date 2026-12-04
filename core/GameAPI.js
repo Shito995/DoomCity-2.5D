@@ -19,7 +19,7 @@ export const API_METHODS = [
   'labInfo', 'labStartCombat', 'labSimulate',
   'getQuests', 'questCancel', 'questGive', 'questChoose',
   'getInventory', 'itemInfo', 'unequipItem', 'loadWeapon', 'unloadWeapon', 'useItem', 'discardItem', 'pickUpItem', 'getPerks', 'getWorldMap',
-  'resetProgress'
+  'setAppearance', 'resetProgress'
 ];
 
 export class GameAPI {
@@ -70,6 +70,8 @@ export class GameAPI {
   init() { return this.call('init'); }
   getPlayer() { return this.call('getPlayer'); }
   resetProgress() { return this.call('resetProgress'); }
+  /** 0.15.0: имя, пол и внешность героя ({ name, sexId, look: { skin, hair, hairColor, beard } }). */
+  setAppearance(p) { return this.call('setAppearance', p); }
 
   // ---------- мир ----------
   getChunk(cx, cy) { return this.call('getChunk', { cx, cy }); }

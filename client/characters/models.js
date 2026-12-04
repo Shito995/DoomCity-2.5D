@@ -98,6 +98,7 @@ export function makeCrab(color = 0xb0552e) {
 }
 
 export function animModel(m, moving, ph) {
+  if (m.userData.avatar?.ready) { m.userData.avatar.pose(ph, moving); return; }   // 3D-герой (HeroAvatar)
   const u = m.userData, s = moving ? Math.sin(ph) : 0, k = moving ? 1 : 0;
   if (u.sprite) { u.sprite.position.y = u.sprite.userData.baseY + (moving ? Math.abs(s) * 0.07 : 0); return; }
   if (u.kind === 'human') { u.lL.rotation.x = s * 0.6; u.lR.rotation.x = -s * 0.6; u.aL.rotation.x = -s * 0.5; u.aR.rotation.x = s * 0.5 * k; }
@@ -113,8 +114,16 @@ export function attachWeapon(model, weaponId) {
   if (!arm) return;
   if (model.userData.wpn) { arm.remove(model.userData.wpn); model.userData.wpn = null; }
   model.userData.wpnId = weaponId;
+  const m = weaponMesh(weaponId);
+  if (!m) return;
+  arm.add(m);
+  model.userData.wpn = m;
+}
+
+// Модель оружия в руке (только внешний вид). Положение — относительно плеча опущенной руки (кисть на y = −0.74).
+export function weaponMesh(weaponId) {
   const kind = typeof weaponId === 'string' ? weaponId : itemVisual(weaponId)?.mesh;
-  if (!kind) return;
+  if (!kind) return null;
   let m;
   if (kind === 'club') { m = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.1, 6), M({ color: 0x6a5a4a, metalness: 0.5 })); m.rotation.x = Math.PI / 2; m.position.set(0, -0.72, 0.35); }
   else if (kind === 'knife') { m = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.45, 0.09), M({ color: 0xb8b8b8, metalness: 0.8, roughness: 0.35 })); m.rotation.x = Math.PI / 2; m.position.set(0, -0.72, 0.25); }
@@ -122,8 +131,7 @@ export function attachWeapon(model, weaponId) {
   else if (kind === 'machete') { m = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.9, 0.14), M({ color: 0xc0c0c0, metalness: 0.8, roughness: 0.3 })); m.rotation.x = Math.PI / 2; m.position.set(0, -0.72, 0.4); }
   else { m = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.15, 1), M({ color: 0x2a2a2a, metalness: 0.6 })); m.position.set(0, -0.72, 0.35); }
   m.castShadow = true;
-  arm.add(m);
-  model.userData.wpn = m;
+  return m;
 }
 
 export function makeMonsterModel(type) {

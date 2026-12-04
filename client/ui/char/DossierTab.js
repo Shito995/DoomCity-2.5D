@@ -28,8 +28,10 @@ export class DossierTab {
     h += groups.map(g => `<section class="dsec"><h4>${esc(g.title)}</h4>${g.rows.map(x => rowHtml(x, g.id)).join('')}</section>`).join('');
     if (sh.quest) h += `<div class="dquest">${uiIcon('quest')}<b>${esc(sh.quest.title)}:</b> ${esc(String(sh.quest.goal || '').replace(/<[^>]+>/g, ''))}</div>`;
     h += `</div>`;
+    h += `<button class="btn wide" data-look>Изменить внешность</button>`;
     if (this.s.devReset) h += `<button class="btn danger wide" data-reset>${uiIcon('act_reset')}Начать заново (сброс) — только разработка</button>`;
     body.innerHTML = h;
+    body.querySelector('[data-look]')?.addEventListener('click', () => { this.s.close(); this.s.openLook?.(); });
     body.querySelector('[data-reset]')?.addEventListener('click', async () => { const x = await this.api.resetProgress(); if (x.ok) location.reload(); });
     this._portrait(body.querySelector('#dportImg'));
     return true;
@@ -39,13 +41,15 @@ export class DossierTab {
   async _portrait(img) {
     const r = await this.api.getInventory();
     if (!r.ok || !img.isConnected) return;
-    const key = JSON.stringify(r.data.inventory.slots.map(s => s.item?.id || 0));
+    const P = this.api.player || {};
+    const key = JSON.stringify([P.sexId, P.look, r.data.inventory.slots.map(s => s.item?.id || 0)]);
     if (portraitCache.key !== key) {
       const host = document.createElement('div');
       host.style.cssText = 'position:fixed;left:-9999px;top:0;width:200px;height:300px';
       document.body.appendChild(host);
       try {
-        const pv = new HeroPreview(host);
+        const pv = new HeroPreview(host, { sexId: P.sexId, look: P.look || {} });
+        await pv.ready;
         await pv.setEquipment(r.data.inventory.slots);
         portraitCache = { key, url: pv.snapshot(160, 160) };
         pv.dispose();

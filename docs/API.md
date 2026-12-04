@@ -48,6 +48,7 @@
 | equipItem(itemId) | item.equip | `{itemId}` | `{inventory}` |
 | unequipItem(slot) | item.remove | `{slot}` | `{inventory}` — ошибка, если в сумке нет места |
 | loadWeapon() / unloadWeapon() | item.load / item.unload | — | `{inventory}` |
+| setAppearance({name, sexId, look}) | player.appearance | имя по правилам логина php_game; look: {skin 0–4, hair, hairColor 0–9, beard} | `{appearance}` (0.15.0) |
 | useItem() | item.use | — | `{inventory, used:{itemId, healed, hpBefore, hpAfter, portionsLeft, message}}` — «Использовать» предмет из левой руки вне боя (0.14.4) |
 | discardItem(itemId, n) | item.discard | `{itemId, n}` | `{inventory}` — вещь ложится на землю клетки (`loc_item`) |
 | pickUpItem(uid) | item.pickup | `{uid}` | `{inventory}` |
