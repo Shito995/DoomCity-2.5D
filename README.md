@@ -12,10 +12,15 @@ npm test                  # автотесты игровых механик
 npm run parity            # сверка боевых формул с PHP-оригиналом и боя с формулами
 npm run sim:newbie        # прохождение новичка 1 → 15 через GameAPI
 npm run import:images     # картинки предметов и мобов оригинала → assets/ (нужны исходники игры)
-npm run build             # сайт в dist/ (игра + редактор)
-npm run build:standalone  # один файл dist-standalone/index.html для телефона
+npm run build                 # версия для тестировщиков в dist/ (без меню «Разработчик»)
+npm run build:dev             # версия разработчика в dist-dev/ (отладка, тест боя, сброс, редактор)
+npm run build:standalone      # один файл dist-standalone/index.html (для тестировщиков)
+npm run build:standalone-dev  # один файл dist-standalone-dev/index.html (разработчика)
 ```
-Параметры адреса: `?debug=1` открывает режим отладки, `?lab=1` — режим тестирования боя (он же кнопка ⚔), `?seed=123` фиксирует случайности,
+В версии для тестировщиков инструменты разработчика вырезаются при сборке (`__DEV_TOOLS__`, `vite.config.js`):
+нет раздела «Разработчик» в меню, окна отладки, `?debug`, `?lab` и доступа к игре из консоли.
+
+Параметры адреса (только версия разработчика и `npm run dev`): `?debug=1` открывает режим отладки, `?lab=1` — режим тестирования боя, `?seed=123` фиксирует случайности,
 а `?server=php&api=https://сайт/api.php` переключает игру на PHP-сервер.
 
 ## Структура
@@ -31,8 +36,9 @@ docs/        ARCHITECTURE.md, API.md, COMBAT.md, QUESTS.md, NEWBIE_SIM.md, DATA.
 ```
 
 ## Публикация
-GitHub Actions на каждый push в `main`/`dev` прогоняет тесты, собирает сайт и автономный HTML и публикует всё на GitHub Pages.
-Автономный файл лежит на сайте как `doomcity-standalone.html`, а также в артефактах сборки. Есть и настройка для Vercel (`vercel.json`).
+GitHub Actions на каждый push в `main`/`dev` прогоняет тесты, собирает обе версии и автономный HTML и публикует на GitHub Pages:
+корень сайта — версия для тестировщиков, `/dev/` — версия разработчика.
+Автономный файл для тестировщиков лежит на сайте как `doomcity-standalone.html`, а также в артефактах сборки. Есть и настройка для Vercel (`vercel.json`).
 
 ## Правила работы
 - Разработка ведётся в ветке `dev`, в `main` изменения попадают через Pull Request.

@@ -27,16 +27,20 @@ jobs:
       - run: npm ci
       - name: Автотесты игровых механик
         run: npm test
-      - name: Сборка сайта (игра + редактор)
+      - name: Сайт для тестировщиков (без меню «Разработчик»)
         run: npm run build
-      - name: Автономная HTML-версия для телефона
-        run: npm run build:standalone
-      - name: Положить автономную версию рядом с сайтом
+      - name: Версия разработчика (отладка, тест боя, сброс, редактор) → /dev/
+        run: npm run build:dev && cp -r dist-dev dist/dev
+      - name: Автономные HTML-версии (для тестировщиков и разработчика)
+        run: npm run build:standalone && npm run build:standalone-dev
+      - name: Положить автономную версию для тестировщиков рядом с сайтом
         run: cp dist-standalone/index.html dist/doomcity-standalone.html
       - uses: actions/upload-artifact@v4
         with:
           name: doomcity-standalone-html
-          path: dist-standalone/index.html
+          path: |
+            dist-standalone/index.html
+            dist-standalone-dev/index.html
       - if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:

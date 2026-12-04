@@ -25,9 +25,10 @@ const $ = (id) => document.getElementById(id);
 
 // GameClient — собирает графический клиент из модулей. Вся игровая логика — за GameAPI.
 export class GameClient {
-  constructor({ api, debug = false, lab = false }) {
+  constructor({ api, debug = false, lab = false, devTools = true }) {
     this.api = api;
     this.debugEnabled = debug;
+    this.devTools = devTools;
     this.openLab = lab;
   }
 
@@ -44,7 +45,9 @@ export class GameClient {
     });
     const modal = this.modal = new Modal();
     modal.onClose = () => setTimeout(() => this.checkFaction(this.api.player), 0); // после любого окна — не пора ли выбрать Семью
-    new DebugPanel(api, { enabled: this.debugEnabled, look: { get: () => this.lookOverride(), set: (id) => this.setLookOverride(id) } });
+    // версия для тестировщиков: раздела «Разработчик» в меню нет
+    if (!this.devTools) document.querySelectorAll('#gmenu .msep, #gmenu .dev, #debug').forEach(el => el.remove());
+    else new DebugPanel(api, { enabled: this.debugEnabled, look: { get: () => this.lookOverride(), set: (id) => this.setLookOverride(id) } });
     api.on('player', (p) => { hud.update(p); this.player?.setWeapon(p.weapon.id); this.applyLook(); this.checkFaction(p); });
 
     this.monsters = new MonsterView({ render, world: null });
@@ -78,9 +81,9 @@ export class GameClient {
       devReset: () => api.adapterName !== 'php' && this.debugEnabled });   // сброс — только локальная разработка
     this.lab = new LabUI({ api, modal, toast, onFight: (setup) => this.combat.startLab(setup) });
     // сброс персонажа — только локальный режим (в Online персонажем управляет сервер)
-    if (api.adapterName === 'php') $('bReset').remove();
-    else $('bReset').onclick = async () => { if (!confirm('Сбросить персонажа и начать заново?')) return; const x = await api.resetProgress(); if (x.ok) location.reload(); };
-    $('bLab').onclick = () => { if (!this.combat.active && !this.faction.active) this.lab.open(); };
+    if (api.adapterName === 'php') $('bReset')?.remove();
+    else if ($('bReset')) $('bReset').onclick = async () => { if (!confirm('Сбросить персонажа и начать заново?')) return; const x = await api.resetProgress(); if (x.ok) location.reload(); };
+    if ($('bLab')) $('bLab').onclick = () => { if (!this.combat.active && !this.faction.active) this.lab.open(); };
     this.faction = new FactionUI({ api, modal, toast, onJoined: (loc) => this.onFactionJoined(loc) });
 
     const init = await api.init();

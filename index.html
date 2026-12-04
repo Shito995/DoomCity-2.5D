@@ -31,10 +31,10 @@
   <div id="gmenu" class="frame" hidden>
     <button class="nbtn wide" id="mHud">Скрыть HUD</button>
     <button class="nbtn wide" id="mMap">Свернуть мини-карту</button>
-    <div class="msep">Разработчик</div>
-    <button class="nbtn wide dev" id="bDebug" title="Журнал вызовов API"><span class="ico" data-ico="nav_dev"></span>Отладка</button>
-    <button class="nbtn wide dev" id="bLab" title="Любые мобы, оружие, броня">Тест боя</button>
-    <button class="nbtn wide dev" id="bReset" title="Только локальный режим">Сброс персонажа</button>
+    <div class="msep" data-dev>Разработчик</div>
+    <button class="nbtn wide dev" data-dev id="bDebug" title="Журнал вызовов API"><span class="ico" data-ico="nav_dev"></span>Отладка</button>
+    <button class="nbtn wide dev" data-dev id="bLab" title="Любые мобы, оружие, броня">Тест боя</button>
+    <button class="nbtn wide dev" data-dev id="bReset" title="Только локальный режим">Сброс персонажа</button>
   </div>
   <div id="mapbox" class="frame">
     <button id="mapFold" title="Свернуть мини-карту"><span class="ico" data-ico="map_fold"></span></button>
@@ -78,7 +78,7 @@
   <div id="bLogFull"><header><b>📜 Журнал боя</b><button id="bLogClose">✕</button></header><div id="bLogBody"></div></div>
 
   <!-- Режим отладки -->
-  <div id="debug"><header><span>🐞 Отладка · <span id="debugInfo"></span></span><button id="debugClose">✕</button></header><div id="debugLog"></div></div>
+  <div id="debug" data-dev><header><span>🐞 Отладка · <span id="debugInfo"></span></span><button id="debugClose">✕</button></header><div id="debugLog"></div></div>
 
   <script type="module" src="./client/main.js"></script>
 </body>

@@ -17,8 +17,10 @@ const adapter = usePhp
   : new LocalGameAdapter({ storage: safeLocalStorage(), seed: params.has('seed') ? +params.get('seed') : Date.now() });
 
 const api = new GameAPI(adapter);
-const client = new GameClient({ api, debug: params.has('debug'), lab: params.has('lab') });
-window.__doomcity = { api, client }; // для отладки из консоли браузера и автотестов
+// Инструменты разработчика (?debug=1, ?lab=1, консоль) есть только в версии разработчика (__DEV_TOOLS__, vite.config.js)
+const DEV = typeof __DEV_TOOLS__ === 'undefined' ? true : __DEV_TOOLS__;
+const client = new GameClient({ api, debug: DEV && params.has('debug'), lab: DEV && params.has('lab'), devTools: DEV });
+if (DEV) window.__doomcity = { api, client }; // для отладки из консоли браузера и автотестов
 
 client.start().catch(e => {
   console.error(e);
