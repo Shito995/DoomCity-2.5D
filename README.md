@@ -28,7 +28,7 @@ npm run build:standalone-dev  # один файл dist-standalone-dev/index.html
 (`.github/workflows/apk.yml`), готовый файл — в релизе `tester-apk`. Адрес игры меняется при ручном запуске сборки.
 
 ## Сторонние ресурсы
-`assets/models/hero/` — Quaternius «Universal Base Characters» [Standard], лицензия CC0 1.0 (свободно, без указания автора).
+`assets/models/hero/` — Quaternius «Universal Base Characters» и «Universal Animation Library» [Standard], лицензия CC0 1.0 (свободно, без указания автора).
 
 ## Структура
 ```

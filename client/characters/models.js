@@ -120,6 +120,12 @@ export function attachWeapon(model, weaponId) {
   model.userData.wpn = m;
 }
 
+// Вид оружия для анимаций героя: огнестрел / холодное / кулаки (только графика)
+export function weaponKind(weaponId) {
+  const k = typeof weaponId === 'string' ? weaponId : itemVisual(weaponId)?.mesh;
+  return !k ? null : ['pistol', 'shotgun', 'rifle'].includes(k) ? 'gun' : 'melee';
+}
+
 // Модель оружия в руке (только внешний вид). Положение — относительно плеча опущенной руки (кисть на y = −0.74).
 export function weaponMesh(weaponId) {
   const kind = typeof weaponId === 'string' ? weaponId : itemVisual(weaponId)?.mesh;

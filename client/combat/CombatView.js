@@ -260,6 +260,8 @@ export class CombatView {
         case 'blast': { const t = this.units.get(ev.targetId); if (t) { R.flash(t); R.floatText(t, '💥-' + ev.damage, '#ff9933'); } break; }
         case 'death': {
           const m = this.units.get(ev.unitId); if (!m) break;
+          const av = m.userData.avatar;
+          if (av?.mixer) { await new Promise(r => setTimeout(r, Math.min(1500, av.die() * 1000))); break; }   // 0.15.6: герой падает по-настоящему
           await R.tween(0.5, k => { m.rotation.z = k * Math.PI / 2; m.position.y = k * 0.2; });
           break;
         }

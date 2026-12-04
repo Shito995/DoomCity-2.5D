@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { makeHuman, animModel, attachWeapon, weaponMesh } from './models.js';
+import { makeHuman, animModel, attachWeapon, weaponMesh, weaponKind } from './models.js';
 import { HeroAvatar } from './HeroAvatar.js';
 import { gearColors } from './itemColor.js';
 import { PLAYER_VISUAL, heroLook } from './visuals.js';
@@ -68,7 +68,7 @@ export class PlayerController {
     if (!force && this.mesh.userData.wpnId === id && this._wpn === id) return;
     this._wpn = id;
     attachWeapon(this.mesh, id);
-    this.avatar.setWeapon(id != null ? weaponMesh(id) : null);
+    this.avatar.setWeapon(id != null ? weaponMesh(id) : null, id != null ? weaponKind(id) : null);
   }
 
   // 0.14.11: боец оказался внутри постройки или предмета (поле боя оригинала не знает стен — бой мог идти «сквозь» дом).

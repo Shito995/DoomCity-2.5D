@@ -186,6 +186,7 @@ export class RenderEngine {
   }
 
   flash(obj) {
+    obj.userData?.avatar?.mixer && obj.userData.avatar.hit();   // герою больно — анимация попадания
     obj.traverse(m => {
       if (m.isSprite) { m.material.color.setHex(0xff6060); setTimeout(() => m.material.color.setHex(0xffffff), 160); }
       if (m.isMesh && m.material.emissive) {
@@ -201,10 +202,11 @@ export class RenderEngine {
     const from = a.position.clone();
     const dir = new THREE.Vector3().subVectors(b.position, a.position); dir.y = 0; dir.normalize();
     const arm = a.userData.aR;
+    const av0 = a.userData.avatar; if (av0?.mixer) { a.rotation.y = Math.atan2(dir.x, dir.z); av0.attack(); }   // 0.15.6: настоящий удар
     return this.tween(0.32, k => {
       a.position.copy(from).addScaledVector(dir, Math.sin(k * Math.PI) * 0.6);
       if (arm) arm.rotation.x = -Math.sin(k * Math.PI) * 1.8;
-      const av = a.userData.avatar; if (av?.ready) { av.swing = Math.sin(k * Math.PI); av.pose(0, false); }
+      const av = a.userData.avatar; if (av?.ready && !av.mixer) { av.swing = Math.sin(k * Math.PI); av.pose(0, false); }
     }).then(() => { const av = a.userData.avatar; if (av) av.swing = 0; });
   }
 
@@ -213,7 +215,7 @@ export class RenderEngine {
     const to = b.position.clone(); to.y = 1.1;
     this.shotFx.visible = true;
     const av = a.userData.avatar?.ready ? a.userData.avatar : null;   // 3D-герой поднимает руку с оружием
-    if (av) { const d = new THREE.Vector3().subVectors(b.position, a.position); a.rotation.y = Math.atan2(d.x, d.z); av.aim = 1; av.pose(0, false); }
+    if (av) { const d = new THREE.Vector3().subVectors(b.position, a.position); a.rotation.y = Math.atan2(d.x, d.z); if (av.mixer) av.shoot(); else { av.aim = 1; av.pose(0, false); } }
     return this.tween(0.16, k => this.shotFx.position.lerpVectors(from, to, k)).then(() => { this.shotFx.visible = false; if (av) setTimeout(() => { av.aim = 0; }, 250); });
   }
 }

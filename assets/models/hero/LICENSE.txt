@@ -1,2 +1,5 @@
 Quaternius — Universal Base Characters [Standard], CC0 1.0 (https://quaternius.com/packs/universalbasecharacters.html).
 Переупакованы в GLB: текстуры 1024/512 WebP, геометрия без сжатия (одежда строится из неё) (tools: gltf-transform).
+
+anims.glb — Quaternius «Universal Animation Library» [Standard], CC0 1.0 (https://quaternius.itch.io/universal-animation-library):
+17 анимаций (бег, ходьба, покой, удары, выстрел, перезарядка, попадание, смерть и др.), повороты костей + перемещение таза, сжато (quantize).

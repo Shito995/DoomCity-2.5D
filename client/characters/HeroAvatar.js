@@ -4,6 +4,7 @@ import { SkeletonUtils } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import heroM from '../../assets/models/hero/hero_m.glb?url';
 import heroF from '../../assets/models/hero/hero_f.glb?url';
 import hairUrl from '../../assets/models/hero/hair.glb?url';
+import animsUrl from '../../assets/models/hero/anims.glb?url';
 import skinML from '../../assets/models/hero/skin_m_light.webp?url';
 import skinMD from '../../assets/models/hero/skin_m_dark.webp?url';
 import skinFL from '../../assets/models/hero/skin_f_light.webp?url';
@@ -44,8 +45,10 @@ export function loadHeroAssets() {
   // Игра рисует без sRGB-преобразования (как и вся остальная графика) — текстуры берём «как есть», иначе герой темнее мира
   const tex = (u) => new Promise((res) => TL.load(u, (t) => { t.flipY = false; res(t); }, undefined, () => res(null)));
   const linear = (g) => { g.scene.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) for (const k of ['map', 'emissiveMap']) if (m[k]) { m[k].encoding = THREE.LinearEncoding; m[k].needsUpdate = true; } }); return g; };
-  assets = Promise.all([gltf(heroM), gltf(heroF), gltf(hairUrl), tex(skinML), tex(skinMD), tex(skinFL), tex(skinFD)])
-    .then(([m, f, hair, ml, md, fl, fd]) => ({ body: { 1: linear(m), 2: linear(f) }, hair: linear(hair), skin: { 1: { light: ml, dark: md }, 2: { light: fl, dark: fd } } }));
+  // анимации (Universal Animation Library) грузятся отдельно: не успели — герой двигается «по-старому» (повороты костей в коде)
+  const anims = gltf(animsUrl).then(g => Object.fromEntries(g.animations.map(c => [c.name, c]))).catch(e => { console.warn('анимации героя не загрузились', e); return null; });
+  assets = Promise.all([gltf(heroM), gltf(heroF), gltf(hairUrl), tex(skinML), tex(skinMD), tex(skinFL), tex(skinFD), anims])
+    .then(([m, f, hair, ml, md, fl, fd, clips]) => ({ clips, body: { 1: linear(m), 2: linear(f) }, hair: linear(hair), skin: { 1: { light: ml, dark: md }, 2: { light: fl, dark: fd } } }));
   return assets;
 }
 
@@ -113,10 +116,14 @@ export class HeroAvatar {
     this._hair(A, l.hair, l.hairColor);
     if (l.beard) this._hair(A, 'Hair_Beard', l.hairColor, true);
     this.shells = {}; this.extras = {}; this.sockets = [];
+    // 0.15.6: настоящие анимации — AnimationMixer по именам костей (скелет тот же, что у набора анимаций)
+    this.clips = A.clips; this.mixer = A.clips ? new THREE.AnimationMixer(m) : null;
+    this.actions = {}; this.loopName = null; this.oneShot = null; this._last = performance.now();
     this.ready = true;
+    if (this.mixer) this._loop('Idle_Loop', 0);
     this.pose(0, false);
     if (this._pendingGear) this.setGear(this._pendingGear);
-    if (this._pendingWeapon !== undefined) this.setWeapon(this._pendingWeapon);
+    if (this._pendingWeapon !== undefined) this.setWeapon(this._pendingWeapon, this.weaponKind);
   }
 
   _hair(A, name, colorIdx, extra = false) {
@@ -157,7 +164,49 @@ export class HeroAvatar {
   }
 
   // Поза: ph — фаза шага, moving — идёт ли; плюс дыхание
-  pose(ph, moving) { if (this.ready) this._pose(ph, moving); }
+  pose(ph, moving) {
+    if (!this.ready) return;
+    if (!this.mixer) { this._pose(ph, moving); return; }
+    const now = performance.now(), dt = Math.min(0.1, (now - this._last) / 1000); this._last = now;
+    if (!this.dead) this._loop(moving ? 'Jog_Fwd_Loop' : this._idleName());
+    this.mixer.update(dt);
+  }
+
+  // ---------- анимации (Universal Animation Library, CC0) ----------
+  _idleName() { return this.inCombat ? ({ gun: 'Pistol_Idle_Loop', melee: 'Sword_Idle' }[this.weaponKind] || 'Idle_Loop') : 'Idle_Loop'; }
+  _action(name) {
+    if (!this.clips?.[name]) return null;
+    return this.actions[name] ||= this.mixer.clipAction(this.clips[name]);
+  }
+  // зацикленная анимация с плавным переходом (одиночная — доигрывается первой)
+  _loop(name, fade = 0.2) {
+    if (this.oneShot || name === this.loopName) return;
+    const a = this._action(name); if (!a) return;
+    const prev = this.loopName ? this._action(this.loopName) : null;
+    a.reset(); a.setLoop(THREE.LoopRepeat, Infinity); a.timeScale = name === 'Jog_Fwd_Loop' ? 1.3 : 1;   // бег под скорость героя 5.4 м/с
+    a.play(); if (prev && fade) a.crossFadeFrom(prev, fade, false); else if (prev) prev.stop();
+    this.loopName = name;
+  }
+  // одиночная анимация (удар, выстрел, попадание, смерть); hold — остаться в последнем кадре
+  playOnce(name, { speed = 1, hold = false, fade = 0.08 } = {}) {
+    if (!this.mixer) return 0;
+    const a = this._action(name); if (!a) return 0;
+    const from = this.oneShot ? this._action(this.oneShot) : this._action(this.loopName);
+    a.reset(); a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; a.timeScale = speed;
+    a.play(); if (from && from !== a) a.crossFadeFrom(from, fade, false);
+    this.oneShot = name;
+    const dur = a.getClip().duration / speed;
+    clearTimeout(this._osT);
+    if (!hold) this._osT = setTimeout(() => { if (this.oneShot !== name) return; this.oneShot = null; const back = this.loopName; this.loopName = null; this._loop(back || 'Idle_Loop', 0.15); a.fadeOut(0.15); }, dur * 1000);
+    return dur;
+  }
+  // боевые действия героя (вызывает RenderEngine): удар — по виду оружия, выстрел, попадание, смерть
+  attack() { return this.weaponKind === 'gun' ? this.playOnce('Pistol_Shoot', { speed: 1.2 }) : this.weaponKind === 'melee' ? this.playOnce('Sword_Attack', { speed: 2.2 }) : this.playOnce((this._jab = !this._jab) ? 'Punch_Jab' : 'Punch_Cross', { speed: 1.6 }); }
+  shoot() { return this.playOnce('Pistol_Shoot', { speed: 1.2 }); }
+  hit() { if (!this.dead) this.playOnce(Math.random() < 0.5 ? 'Hit_Chest' : 'Hit_Head', { speed: 1.2 }); }
+  die() { this.dead = true; return this.playOnce('Death01', { hold: true, speed: 1.1 }); }
+  revive() { this.dead = false; this.oneShot = null; clearTimeout(this._osT); if (this.mixer) { this.mixer.stopAllAction(); this.loopName = null; this._loop('Idle_Loop', 0); } }
+  setCombat(on) { this.inCombat = !!on; if (this.mixer && !this.oneShot) this._loop(this._idleName()); }
   _pose(ph, moving) {
     this.t = performance.now() / 1000;
     const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
@@ -249,15 +298,24 @@ export class HeroAvatar {
 
   // «Гнёзда» на костях, повёрнутые как сама модель (оружие, шлем, рюкзак): кости ориентированы по-разному,
   // а вещи проще ставить в осях модели (Y — вверх, Z — вперёд).
-  _socket(boneName) {
+  _socket(boneName, ref, at) {
     const bone = this.bones[boneName], h = new THREE.Group();
     bone.add(h); this.sockets.push({ h, bone });
-    this._alignSocket(h, bone);
+    this._alignSocket(h, bone, ref, at);
     return h;
   }
   // 0.15.5: гнездо выравнивается ОДИН раз — в позе покоя; дальше вещь двигается вместе с костью (кистью, головой)
-  _alignSocket(h, bone) {
+  _alignSocket(h, bone, ref = 'Idle_Loop', at = 0) {
     const swing = this.swing, aim = this.aim; this.swing = 0; this.aim = 0;
+    if (this.mixer && this.clips?.[ref]) {   // поза-образец из набора анимаций (кадр 0): в ней вещь смотрит вперёд
+      const tmp = new THREE.AnimationMixer(this.model); tmp.clipAction(this.clips[ref]).play(); tmp.update(at);
+      this.model.updateMatrixWorld(true);
+      const qm = this.model.getWorldQuaternion(new THREE.Quaternion());
+      h.quaternion.copy(bone.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(qm));
+      tmp.stopAllAction(); tmp.uncacheRoot(this.model);
+      this.swing = swing; this.aim = aim;
+      return;
+    }
     this._pose(0, false);
     this.model.updateMatrixWorld(true);
     const qm = this.model.getWorldQuaternion(new THREE.Quaternion());
@@ -266,12 +324,14 @@ export class HeroAvatar {
   }
 
   // Оружие в правой руке: mesh из weaponMesh() (models.js) — его координаты даны от плеча, кисть на y = −0.74
-  setWeapon(mesh) {
+  setWeapon(mesh, kind = null) {
+    this.weaponKind = kind;   // 'gun' | 'melee' | null (кулаки) — какой удар и стойку показывать
     if (!this.ready) { this._pendingWeapon = mesh; return; }
     this._pendingWeapon = undefined;
     if (this.weapon) { this.weapon.parent?.remove(this.weapon); this.sockets = this.sockets.filter(s => s.h !== this.weapon); this.weapon = null; }
     if (!mesh) return;
-    const h = this.weapon = this._socket('hand_r');
+    // огнестрел выравниваем по кадру выстрела (рука вытянута к цели) — тогда ствол смотрит на врага
+    const h = this.weapon = this._socket('hand_r', this.weaponKind === 'gun' ? 'Pistol_Shoot' : this.weaponKind === 'melee' ? 'Sword_Idle' : 'Idle_Loop', this.weaponKind === 'gun' ? 0.12 : 0);
     h.position.set(0, 0.06, 0);
     mesh.rotation.x += 0.35;   // остриём вперёд-вниз, как держат в опущенной руке
     mesh.position.y += 0.74; mesh.position.multiplyScalar(0.9);

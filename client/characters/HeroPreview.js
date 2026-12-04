@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { HeroAvatar } from './HeroAvatar.js';
-import { weaponMesh } from './models.js';
+import { weaponMesh, weaponKind } from './models.js';
 import { slotColor } from './itemColor.js';
 
 // 3D-превью героя (окно персонажа, «Внешность», портрет). С 0.15.0 — та же модель HeroAvatar, что и в игре.
@@ -79,7 +79,7 @@ export class HeroPreview {
     if (!this.alive) return;
     await this.ready;
     this.avatar.setGear({ shirt, pants, boots, gloves, helmet, bag });
-    this.avatar.setWeapon(by.main ? weaponMesh(by.main.id) : null);
+    this.avatar.setWeapon(by.main ? weaponMesh(by.main.id) : null, by.main ? weaponKind(by.main.id) : null);
   }
 
   _tick(dt) {
