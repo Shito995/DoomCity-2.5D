@@ -18,7 +18,7 @@ export const API_METHODS = [
   'combatReload', 'combatUnload', 'combatEquip', 'combatRemove', 'combatPerk', 'combatUseMedkit', 'combatWait', 'combatEndTurn', 'combatFlee', 'finishCombat',
   'labInfo', 'labStartCombat', 'labSimulate',
   'getQuests', 'questCancel', 'questGive', 'questChoose',
-  'getInventory', 'itemInfo', 'unequipItem', 'loadWeapon', 'unloadWeapon', 'discardItem', 'pickUpItem', 'getPerks',
+  'getInventory', 'itemInfo', 'unequipItem', 'loadWeapon', 'unloadWeapon', 'discardItem', 'pickUpItem', 'getPerks', 'getWorldMap',
   'resetProgress'
 ];
 
@@ -91,6 +91,8 @@ export class GameAPI {
   discardItem(itemId, n = 1) { return this.call('discardItem', { itemId, n }); }
   pickUpItem(uid) { return this.call('pickUpItem', { uid }); }
   getPerks() { return this.call('getPerks'); }
+  /** 0.13: карта города -- клетки, районы, постройки, маршруты метро. */
+  getWorldMap() { return this.call('getWorldMap'); }
 
   // ---------- задания (game.quest_list / quest_turn) ----------
   getQuests() { return this.call('getQuests'); }

@@ -88,12 +88,12 @@ export async function simulateNewbie({ seed = 7, maxFights = 3000, log = () => {
           || (B.type === 1 && (v.pawn?.items || []).filter(x => x.enabled && !keep(x.itemId)).map(x => ({ id: 'sell', arg: String(x.itemId) }))[0])
           || (B.type === 3 && P().hp < P().maxHp * 0.8 && v.actions.find(x => x.enabled && x.id === 'heal'))
           || (B.type === 4 && v.actions.find(x => x.enabled && x.id === 'repair' && /\((\d+)\/(\d+)\)/.test(x.label) && (() => { const [, a, b2] = x.label.match(/\((\d+)\/(\d+)\)/); return +a < +b2 * 0.6; })()))
-          || (b === 518 && P().medkits < 4 && P().money > 60 && (v.shop?.items || []).filter(x => x.enabled).map(x => ({ id: 'buy', arg: `${x.itemId}:2` }))[0])
+          || (b === 518 && P().medkits < 4 && P().money > 60 && (v.shop?.items || []).filter(x => x.enabled).map(x => ({ id: 'buy', arg: `${x.itemId}:${Math.max(1, Math.min(2, Math.floor(P().money / Math.max(1, x.unitPrice))))}` }))[0])
           || (B.type === 9 && freeSlots() < 1 && P().money > 50 && (() => { const it = P().bag.find(x => !keep(x.id) && !['weapon', 'armor'].includes(x.kind)); return null; })())
           || (B.type === 0 && b !== 518 && upgrade(v));
         if (!a || P().mustChooseFaction) break;
         r = ev(await api.buildingAction(b, a.id, a.arg));
-        if (!r.ok) { rep.errors.push(`${b}/${a.id}: ${r.error.message}`); break; }
+        if (!r.ok) { rep.errors.push(`${b}/${a.id}(${a.arg}): ${r.error.message}`); break; }
         if (r.data.combat) { await fight(r); r = ev(await api.enterBuilding(b)); }
       }
       // надеть купленное

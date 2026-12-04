@@ -29,6 +29,7 @@ export const PHP_ACTIONS = {
   discardItem: 'item.discard',          // game.loc_item
   pickUpItem: 'item.pickup',
   getPerks: 'perk.list',                // perk_info.tmpl
+  getWorldMap: 'world.map',             // world/grand_map.tmpl
   getQuests: 'quest.list',              // game.user_quest + quest_turn
   questCancel: 'quest.cancel',
   questGive: 'quest.give',

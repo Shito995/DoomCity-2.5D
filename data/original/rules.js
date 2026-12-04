@@ -108,6 +108,11 @@ export const RULES = {
     auctionMinLevel: 10,
     portalMinLevel: 2
   },
+  portal: {
+    src: 'com_building_portal.pm:145-195 (цена cost из building_portal_way), com_map_action.pm:110-119 (задержка после прибытия), code.pm: PORTAL_MOVE_TIME_COEFF 0.5, ENERGY_MAP_TIMEOUT_COEFF 0.3; php_game MovementCostCalculator',
+    moveTimeCoeff: 0.5,
+    mapTimeoutCoeff: 0.3
+  },
   factions: {
     src: 'com_map_action.pm::do_command_COM_END_KMB (638–670), php_game FactionChoiceService; бонус Семьи — game.bonus с bonus_id = faction_id (рейтинг 0)',
     newbieFactionId: 10,

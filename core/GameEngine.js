@@ -1,6 +1,6 @@
 import { verifyEvents } from './combatVerifier.js';
 import { BALANCE } from '../data/balance.js';
-import { MONSTERS, MOB_POPS, MOB_GROUPS, BUILDINGS, RULES, FAMILIES, MAP as DB_MAP, CATALOG, ATTACKS, PERKS, SKILL_NAMES, ALL_FACTIONS, loadLabData } from '../data/registry.js';
+import { MONSTERS, MOB_POPS, MOB_GROUPS, BUILDINGS, RULES, FAMILIES, MAP as DB_MAP, CATALOG, ATTACKS, PERKS, SKILL_NAMES, ALL_FACTIONS, loadLabData, PORTALS, DB } from '../data/registry.js';
 import { CHUNKS, START_CHUNK, CAPITAL_CHUNKS } from '../data/chunks/index.js';
 import { createRng } from './Rng.js';
 import { GameError } from './errors.js';
@@ -278,6 +278,20 @@ export class GameEngine {
   // ---------- умения ----------
   getPerks() { return this.perks.list(this.char); }
 
+  /** 0.13: карта всего города (game.map + game.building + game.building_portal_way). Только описание, без тварей. */
+  getWorldMap() {
+    if (!this._worldMap) {
+      const cells = Object.values(this.chunks).map(d => ({
+        cell: d.cell, cx: d.cx, cy: d.cy, name: d.name, biome: d.biome, walkable: !d.blocked, factionOwner: d.factionOwner || 0,
+        danger: !!d.spawns, buildings: (d.buildings || []).filter(b => b.buildingId).map(b => ({ id: b.buildingId, name: b.name, type: b.type }))
+      }));
+      const at = (id) => { const b = BUILDINGS[id]; return b ? `${b.x}:${b.y}` : null; };
+      const routes = PORTALS.filter(p => p.active && at(p.from) && at(p.to)).map(p => ({ from: p.from, to: p.to, fromCell: at(p.from), toCell: at(p.to), cost: p.cost }));
+      this._worldMap = { cells, routes, starts: DB.zone.starts, capitals: DB.zone.capitals };
+    }
+    return { map: this._worldMap, here: this.char.location ? `${this.char.location.cx}:${-this.char.location.cy}` : null };
+  }
+
   // ---------- задания ----------
   getQuests() { return { quests: this.quests.journal(this.char), done: Object.keys(this.char.questsDone || {}).length }; }
   questCancel({ questId }) { const events = this.quests.cancel(this.char, Number(questId)); return { quests: this.quests.journal(this.char), events }; }
@@ -312,7 +326,7 @@ export class GameEngine {
 
   // Экран выбора Семьи блокирующий (в оригинале у join_faction.tmpl нет ни меню, ни ссылок):
   // пока новичок 15 уровня не выбрал Семью, разрешены только эти действия.
-  static FACTION_GATE_ALLOWED = new Set(['init', 'getPlayer', 'getQuests', 'getInventory', 'itemInfo', 'getPerks', 'getChunk', 'getChunkMonsters', 'getCharacterSheet', 'getFactionStatus', 'chooseFaction', 'resetProgress',
+  static FACTION_GATE_ALLOWED = new Set(['init', 'getWorldMap', 'getPlayer', 'getQuests', 'getInventory', 'itemInfo', 'getPerks', 'getChunk', 'getChunkMonsters', 'getCharacterSheet', 'getFactionStatus', 'chooseFaction', 'resetProgress',
     'getCombat', 'finishCombat', 'combatSelectTarget', 'combatMove', 'combatAttack', 'combatApproach', 'combatRetreat', 'combatCancelLast',
     'combatRandomTarget', 'combatReload', 'combatUseMedkit', 'combatWait', 'combatEndTurn', 'combatFlee', 'debugAddSkill']);
   gate(method) {

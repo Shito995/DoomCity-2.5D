@@ -45,7 +45,9 @@ describe('GameAPI + LocalGameAdapter', () => {
     const m = (await api.getChunk(54, -3)).data.monsters[0];
     const st = await api.startCombat({ monsterId: m.id, playerPos: { x: m.x, z: m.z + 4 }, monsters: [] });
     const t = st.data.combat.targetId;
-    const a = await api.combatApproach(t);
+    const tu = st.data.combat.units.find(u => u.id === t);
+    // вплотную подходить некуда (зазор 2.5D) -- тогда шаг назад, цена та же
+    const a = tu.distance > 1.8 ? await api.combatApproach(t) : await api.combatRetreat(t);
     expect(a.data.combat.apUsed).toBe(30);
     const c = await api.combatCancelLast();
     expect(c.data.combat.plan).toEqual([]);

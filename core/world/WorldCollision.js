@@ -11,6 +11,8 @@ export function propSize(p) {
     case 'lamp': return [0.3, 0.3];
     case 'tree': return [0.6, 0.6];
     case 'rock': return [p.s * 1.4, p.s * 1.4];
+    case 'crate': return [p.s, p.s];
+    case 'wall': return p.rot ? [0.7, p.w] : [p.w, 0.7];
     default: return null;
   }
 }
@@ -26,7 +28,10 @@ export function chunkObstacles(def) {
     const s = propSize(p);
     if (s) add(p.x, p.z, s[0], s[1]);
   }
-  for (const d of def.decor || []) if (d.type === 'hole') add(d.x, d.z, d.r * 2, d.r * 2);
+  for (const d of def.decor || []) {
+    if (d.type === 'hole') add(d.x, d.z, d.r * 2, d.r * 2);
+    if (d.type === 'waterEdge') add(0, (d.z0 + d.z1) / 2, 80, d.z1 - d.z0);   // вода по сторонам моста
+  }
   return out;
 }
 

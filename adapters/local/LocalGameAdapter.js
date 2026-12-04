@@ -39,6 +39,7 @@ export class LocalGameAdapter {
       discardItem: (p) => g.discardItem(p),
       pickUpItem: (p) => g.pickUpItem(p),
       getPerks: () => g.getPerks(),
+      getWorldMap: () => g.getWorldMap(),
       questCancel: (p) => g.questCancel(p),
       questGive: (p) => g.questGive(p),
       questChoose: (p) => g.questChoose(p),

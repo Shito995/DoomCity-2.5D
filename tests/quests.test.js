@@ -66,11 +66,12 @@ describe('Задания оригинала (game.quest_list + quest_turn)', () 
   });
 
   it('туннель (game.building_portal_way): с 2 уровня, за плату, боец выходит у двери постройки назначения', () => {
-    const { engine: g } = makeEngine();
+    const { engine: g, clock } = makeEngine();
     const money = g.char.money;
     const r = g.buildingAction({ id: 502, action: 'go', arg: 501 });
     expect(g.char.money).toBe(money - 2);
     expect(r.location).toMatchObject({ cx: 56, cy: -6 });
+    clock.t += 10 * 1000;   // задержка после прибытия (com_map_action.pm:110-119)
     expect(g.enterBuilding({ id: 501 }).view.actions.filter(a => a.id === 'go').map(a => a.arg)).toEqual([502, 552, 553]);
   });
 

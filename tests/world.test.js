@@ -29,7 +29,7 @@ describe('Чанки: одна клетка карты оригинала = од
   it('мир: регион новичка (остров Северный + Пустоши за туннелем) и кварталы Семей; вокруг — река или закрытые клетки', () => {
     const walk = Object.values(CHUNKS).filter(c => !c.blocked);
     expect(walk.map(c => c.cell).sort()).toEqual(DB.zone.cells);
-    const region = walk.filter(c => c.cx >= 50);
+    const region = walk.filter(c => c.cx >= 50 && c.cx <= 62 && -c.cy >= 0 && -c.cy <= 12);
     expect(region).toHaveLength(64);
     for (const k of ['53:2', '56:6', '60:6', '54:10', '59:2', '61:9']) expect(region.map(c => c.cell)).toContain(k);  // лагерь, туннель, Стоянка, Застава, Нора шершней, Посёлок молчунов
     expect(CHUNKS['53_-2'].name).toBe('Лагерь беженцев');
@@ -42,7 +42,7 @@ describe('Чанки: одна клетка карты оригинала = од
   it('река и края карты непроходимы, соседние клетки острова — проходимы', () => {
     const r = center('53:1');
     expect(col.isBlocked(r.x, r.z, 0.4)).toBe(true);
-    expect(col.isBlocked(0, 200, 0.4)).toBe(true);
+    expect(col.isBlocked(-90000, 90000, 0.4)).toBe(true);   // за пределами карты
     const a = center('53:2'), b = center('53:3');
     expect(col.isBlocked(a.x, (a.z + b.z) / 2, 0.4)).toBe(false); // граница лагеря и двора
   });

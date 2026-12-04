@@ -170,8 +170,7 @@ export function zoneCells(content, start = '53:2', inZone = null, bounds = null)
 }
 
 // Игровой пакет: только то, что нужно клиенту для текущей зоны (полный content.json в сборку не входит).
-// Кварталы Семей: связная область клеток, которыми владеет Семья (game.map.faction_owner), от её столицы
-// (game.respawn, city 0). Соседние клетки города пока закрыты (closed) — перенос всего города в 0.13.
+// Столицы Семей (game.respawn, city 0) -- точки появления после выбора Семьи.
 export function factionCapitals(content) {
   return Object.fromEntries(content.respawn.filter(r => r.cityId === 0 && r.factionId >= 1 && r.factionId <= 5).map(r => [r.factionId, `${r.x}:${r.y}`]));
 }
@@ -182,9 +181,9 @@ export const NEWBIE_REGION = { x0: 50, x1: 62, y0: 0, y1: 12 };
 export function buildGameSubset(content, starts = ['53:2']) {
   const cells = new Set(), edge = new Set();
   const add = (z) => { z.walkable.forEach(c => cells.add(c)); z.edge.forEach(c => edge.add(c)); };
-  for (const st of starts) add(zoneCells(content, st, null, NEWBIE_REGION));
+  // 0.13: весь город оригинала -- все проходимые клетки game.map, непроходимые (река, граница) -- для вида.
   const capitals = factionCapitals(content);
-  for (const [f, cell] of Object.entries(capitals)) add(zoneCells(content, cell, (m) => m.factionOwner === Number(f)));
+  for (const [k, m] of Object.entries(content.map)) ((m.moveCost || 0) > 0 ? cells : edge).add(k);
   const map = {};
   for (const k of cells) map[k] = { ...content.map[k], walkable: true };
   for (const k of edge) if (!cells.has(k)) { const { long, ...m } = content.map[k]; map[k] = { ...m, walkable: false, closed: m.moveCost > 0 }; }

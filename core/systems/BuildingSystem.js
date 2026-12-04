@@ -142,6 +142,9 @@ export class BuildingSystem {
   // ---------- 7 туннель / метро (portal.tmpl) ----------
   _portal(b, c, v, add) {
     const ways = PORTALS.filter(p => p.from === b.id && p.active);
+    // portal.tmpl:34-71 -- пока идёт задержка после прибытия, вместо списка путей отсчёт
+    const wait = this.portalWait(c);
+    if (wait > 0) { v.info.push(`${U('portal', 'move_wait', 'Можно продолжить движение через')} ${wait} с`); v.portalWait = wait; return; }
     if (!ways.length) { v.info.push('Отсюда пути пока нет — за этим переходом место, которое ещё не перенесено.'); return; }
     v.info.push(U('portal', 'portal_list', 'Отсюда можно попасть в'));
     const low = c.lvl < RULES.buildings.portalMinLevel;
@@ -156,8 +159,22 @@ export class BuildingSystem {
     const p = PORTALS.find(x => x.from === fromId && x.to === Number(toId) && x.active);
     if (!p) throw new GameError('NO_WAY', 'Туда отсюда не пройти');
     if (c.lvl < RULES.buildings.portalMinLevel) throw new GameError('LEVEL_TOO_LOW', U('portal', 'low_level', 'Мал уровень'));
+    if (this.portalWait(c) > 0) throw new GameError('MOVE_WAIT', `${U('portal', 'move_wait', 'Можно продолжить движение через')} ${this.portalWait(c)} с`);
+    // плата за проход клану-владельцу клетки (move_price) -- в Local кланов нет, она 0; цена маршрута -- cost
     this.econ.pay(c, p.cost);
-    return BUILDINGS[p.to];
+    const t = BUILDINGS[p.to];
+    c.moveUntil = this.now() + Math.round(this.portalSeconds(t) * 1000);
+    return t;
+  }
+
+  /** com_map_action.pm:110-119: (move_cost клетки назначения · 0.5 + 1) · 0.3 секунды. Энергия не тратится (решение владельца в php_game). */
+  portalSeconds(t) {
+    const cell = MAP[`${t.x}:${t.y}`], R = RULES.portal;
+    return ((cell?.moveCost || 0) * R.moveTimeCoeff + 1) * R.mapTimeoutCoeff;
+  }
+
+  portalWait(c) {
+    return Math.max(0, Math.ceil(((c.moveUntil || 0) - this.now()) / 1000));
   }
 
   // ---------- 8 руины (ruin.tmpl, game.building_ruin) — RuinSystem ----------
