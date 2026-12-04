@@ -80,6 +80,7 @@ export class CombatController {
     this.ui.setExploreUi(false);
     this.render.setViewShift(false);
     this.render.setViewportFraction(this.ui.sceneFraction?.() ?? 0.54);   // верх — сцена, низ — управление
+    this.render.setBottomReserve(86);   // свёрнутый журнал боя (74 px + отступы) — поле боя над ним
     this.render.setFocus(this.view.frame().center, true);
     this.render.setZoomOverride(() => this.view.zoomToFit());
     this.render.setOcclusionTargets([...meshes.values()]);
@@ -206,6 +207,7 @@ export class CombatController {
     this.render.setOcclusionTargets(null);
     this.view.setDebug(false);
     this.render.setViewportFraction(1);
+    this.render.setBottomReserve(0);
     const loc = res.data.location;
     this.player.mesh.rotation.z = 0;
     if (res.data.lab && this.labReturn) { this.player.teleport(this.labReturn.x, this.labReturn.z); this.labReturn = null; }

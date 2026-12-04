@@ -61,11 +61,14 @@ export class CombatView {
     const center = { x: (x0 + x1) / 2, z: (z0 + z1) / 2 };
     // Подбираем зум по настоящей проекции камеры: самый крупный, при котором всё в кадре с полями 6%.
     const R = this.render, cam = this._probe || (this._probe = R.camera.clone());
-    cam.aspect = R.camera.aspect; cam.fov = R.camera.fov; cam.updateProjectionMatrix();
+    cam.aspect = R.camera.aspect; cam.fov = R.camera.fov;
+    const vw = R.camera.view; if (vw?.enabled) cam.setViewOffset(vw.fullWidth, vw.fullHeight, vw.offsetX, vw.offsetY, vw.width, vw.height); else cam.clearViewOffset();
+    cam.updateProjectionMatrix();
+    const low = -0.92 + 2 * (R.bottomReserve || 0) / (R.vpH || innerHeight);   // снизу — журнал боя
     const v = new THREE.Vector3(), fits = (z) => {
       cam.position.set(center.x, 0, center.z).addScaledVector(R.camOff, z * R.camDist);
       cam.lookAt(center.x, 1, center.z); cam.updateMatrixWorld();
-      return pts.every(p => { v.set(p.x, p.y, p.z).project(cam); return Math.abs(v.x) <= 0.94 && Math.abs(v.y) <= 0.92; });
+      return pts.every(p => { v.set(p.x, p.y, p.z).project(cam); return Math.abs(v.x) <= 0.94 && v.y <= 0.92 && v.y >= low; });
     };
     let lo = 0.2, hi = 6;
     for (let k = 0; k < 18; k++) { const mid = (lo + hi) / 2; if (fits(mid)) hi = mid; else lo = mid; }

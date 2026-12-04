@@ -93,6 +93,8 @@ export class RenderEngine {
     this.camera.far = Math.max(200, 120 * k);
     this.camera.updateProjectionMatrix();
   }
+  // Сколько пикселей внизу сцены закрыто (журнал боя): картинка сдвигается вверх на половину
+  setBottomReserve(px) { px = Math.round(px || 0); if (this.bottomReserve !== px) { this.bottomReserve = px; this.applyView(); } }
   setViewShift(on) { if (this.viewShift !== on) { this.viewShift = on; this.applyView(); } }
   setOcclusionTarget(obj) { this.occlusionTarget = obj; }
   setOcclusionTargets(list) { this.occlusionTargets = list && list.length ? list : null; }
@@ -114,6 +116,7 @@ export class RenderEngine {
     const c = this.camera, W = this.vpW, H = this.vpH;
     c.aspect = W / H;
     if (this.viewShift) c.setViewOffset(W, H, 0, H * 0.24, W, H);
+    else if (this.bottomReserve) c.setViewOffset(W, H, 0, this.bottomReserve / 2, W, H);   // 0.15.4: место под журнал боя внизу
     else c.clearViewOffset();
     c.updateProjectionMatrix();
   }

@@ -34,8 +34,9 @@ export class CombatUI {
       if (u) onSelectTarget(u.dataset.u);
     });
     $('bLogClose').onclick = () => { $('bLogFull').style.display = 'none'; };
-    $('bLogBtn').onclick = () => this.openLog();
-    $('bLogTog').onclick = () => { this.logOpen = !this.logOpen; this.drawLog(); };
+    // 0.15.4: одна кнопка «Журнал» — развернуть (все события с расчётами) / свернуть
+    $('bLogBtn').onclick = () => { this.logOpen = !this.logOpen; this.drawLog(); };
+    $('bLogMore').onclick = () => this.openLog();
     $('bMobInfo').addEventListener('click', () => { $('bMobInfo').style.display = 'none'; });
   }
 
@@ -52,15 +53,16 @@ export class CombatUI {
 
   drawLog() {
     // журнал боя: новые строки внизу; свёрнут — 4 строки, развёрнут — 12 с прокруткой
-    $('bLogTog').textContent = this.logOpen ? '▾' : '▴';
+    $('bLogBtn').classList.toggle('on', this.logOpen);
     $('bChat').classList.toggle('open', this.logOpen);
+
     const lines = this.logLines.slice(0, 40).reverse();   // свёрнут — видно сколько влезает в панель, выдвинут — больше с прокруткой
     $('blog').innerHTML = lines.map((x, i) => `<div class="${typeof x === 'object' ? x.cls : ''} ${i === lines.length - 1 ? 'new' : ''}">${esc(typeof x === 'object' ? x.text : x)}</div>`).join('');
     $('blog').scrollTop = $('blog').scrollHeight;
   }
 
-  show() { this.root.style.display = 'flex'; this.logOpen = false; this.logLines = []; this.full = []; this.showAll = false; $('blog').innerHTML = ''; document.body.classList.add('fighting'); }
-  hide() { this.root.style.display = 'none'; $('bLogFull').style.display = 'none'; $('bMobInfo').style.display = 'none'; document.body.classList.remove('fighting'); }
+  show() { this.root.style.display = 'flex'; $('bChat').style.display = 'block'; this.logOpen = false; this.logLines = []; this.full = []; this.showAll = false; $('blog').innerHTML = ''; document.body.classList.add('fighting'); }
+  hide() { this.root.style.display = 'none'; $('bChat').style.display = 'none'; $('bLogFull').style.display = 'none'; $('bMobInfo').style.display = 'none'; document.body.classList.remove('fighting'); }
 
   // Короткая строка — в ленту под панелью; всё (с расчётами) — в полный журнал.
   event(ev, nameOf) {
