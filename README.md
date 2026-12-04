@@ -23,6 +23,10 @@ npm run build:standalone-dev  # один файл dist-standalone-dev/index.html
 Параметры адреса (только версия разработчика и `npm run dev`): `?debug=1` открывает режим отладки, `?lab=1` — режим тестирования боя, `?seed=123` фиксирует случайности,
 а `?server=php&api=https://сайт/api.php` переключает игру на PHP-сервер.
 
+## APK для тестировщиков
+`android-shell/` — оболочка Android, открывающая версию для тестировщиков с сайта. Собирается на GitHub
+(`.github/workflows/apk.yml`), готовый файл — в релизе `tester-apk`. Адрес игры меняется при ручном запуске сборки.
+
 ## Структура
 ```
 client/      графический клиент: engine/ world/ characters/ combat/ ui/

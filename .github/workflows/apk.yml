@@ -1,0 +1,52 @@
+name: APK для тестировщиков
+
+# Оболочка Android (android-shell/), которая открывает версию игры для тестировщиков с сайта.
+# Новая версия игры приходит сама; APK пересобирается только при изменениях в android-shell/.
+on:
+  push:
+    branches: [main, dev]
+    paths: ['android-shell/**', '.github/workflows/apk.yml']
+  workflow_dispatch:
+    inputs:
+      game_url:
+        description: 'Адрес игры для тестировщиков'
+        required: false
+        default: 'https://shito995.github.io/DoomCity-2.5D/'
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      # Один и тот же ключ подписи между сборками (иначе новый APK не встанет поверх старого).
+      # Ключ хранится в кэше Actions, не в репозитории.
+      - name: Ключ подписи (кэш)
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: doomcity-tester-debug-keystore
+      - name: Сборка APK
+        working-directory: android-shell
+        run: gradle --no-daemon assembleDebug -PgameUrl="${{ github.event.inputs.game_url || 'https://shito995.github.io/DoomCity-2.5D/' }}" -PappCode=${{ github.run_number }} -PappVersion="tester-${{ github.run_number }}"
+      - name: Имя файла
+        run: cp android-shell/app/build/outputs/apk/debug/app-debug.apk DoomCity-tester.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DoomCity-tester-apk
+          path: DoomCity-tester.apk
+      - name: Выложить в релиз «tester-apk» (последняя сборка)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view tester-apk >/dev/null 2>&1 || gh release create tester-apk --title "APK для тестировщиков" --notes "Оболочка, открывающая версию игры для тестировщиков. Обновления игры приходят сами." --prerelease
+          gh release upload tester-apk DoomCity-tester.apk --clobber
