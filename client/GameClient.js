@@ -97,7 +97,12 @@ export class GameClient {
     $('mLook').onclick = () => { if (!this.combat.active && !this.faction.active) this.appearance.open(); };
     this.faction = new FactionUI({ api, modal, toast, onJoined: (loc) => this.onFactionJoined(loc) });
 
-    const init = await api.init();
+    let init = await api.init();
+    // сетевой аккаунт без героя: «Создание героя» (пол и внешность), герой создаётся на сервере, потом игра
+    if (!init.ok && init.error.code === 'NO_CHARACTER' && this.online) {
+      await new Promise((resolve) => this.appearance.open({ first: true, create: async (st) => { await this.online.createCharacter(st.sexId, st.look); resolve(); } }));
+      init = await api.init();
+    }
     if (!init.ok) { toast(init.error.message); return; }
     const loc = init.data.location;
     player.teleport(loc.x, loc.z);
@@ -110,7 +115,11 @@ export class GameClient {
     player.onArriveDoor = (d) => this.buildings.open(d.buildingId);
     player.onChunkChange = (c) => {
       world.update(player.position.x, player.position.z);
-      api.reportPosition(+player.position.x.toFixed(2), +player.position.z.toFixed(2));
+      api.reportPosition(+player.position.x.toFixed(2), +player.position.z.toFixed(2)).then((r) => {
+        // сервер не принял координаты (слишком быстро / стена) — герой возвращается туда, где он по данным сервера
+        const back = !r.ok && r.data?.location;
+        if (back) { player.teleport(back.x, back.z); world.update(back.x, back.z); render.setFocus(player.position, true); }
+      });
     };
     $('actionBtn').onclick = () => { if (player.nearDoor) this.buildings.open(player.nearDoor.buildingId); };
     $('bBag').onclick = () => { if (!this.combat.active && !this.faction.active) this.character.open('inv'); };
@@ -212,7 +221,7 @@ export class GameClient {
   }
 
   showHelp() {
-    this.modal.show(`<h2>☠ ГОРОД БЕЗ НАДЕЖД ☠</h2><p><b>Тест 2.5D-графики.</b> Режим: <b>${this.online ? 'аккаунт на сервере (' + esc(this.online.me.account.login) + ')' : this.api.adapterName === 'php' ? 'сервер PHP' : 'без сервера (боты)'}</b>.${this.online ? ' Аккаунт и герой — на сервере; мир и бои пока считаются на телефоне, перенос на сервер — в следующих версиях.' : ''}</p>
+    this.modal.show(`<h2>☠ ГОРОД БЕЗ НАДЕЖД ☠</h2><p><b>Тест 2.5D-графики.</b> Режим: <b>${this.online ? 'аккаунт на сервере (' + esc(this.online.me.account.login) + ')' : this.api.adapterName === 'php' ? 'сервер PHP' : 'без сервера (боты)'}</b>.${this.online ? ' Всё считает сервер: герой, вещи, деньги, бои и награды хранятся на сервере.' : ''}</p>
       <p>👆 <b>Нажми на землю</b> — персонаж пойдёт туда. Нажми на здание или врага — пойдёт к нему. Два пальца — приблизить/отдалить. На ПК: WASD и колесо мыши.</p>
       <p>⛺ Вы — новичок в <b>Лагере беженцев</b>. Семьи у вас пока нет: выбрать её можно с 15 уровня. 🏛 <b>Штаб</b> — работа и рассказы о Городе. 🛒 <b>Раздача припасов</b> — оружие, одежда, патроны и выпивка. 💰 <b>Скупщик трофеев</b> покупает добычу. 🏥 <b>Полевой госпиталь</b> лечит за деньги. 📍 — описание места.</p>
       <p>🦀 Твари водятся на <b>Северном острове</b> — к востоку и к югу от лагеря. Уровня здесь нет: растут <b>навыки</b> — каким оружием бьёшь, тот навык и растёт, а из навыков складывается уровень. Бой пошаговый: у тебя есть <b>очки действий (ОД)</b> на ход — трать их на шаги, удары и «Бухнуть», потом жми «Закончить ход».</p>

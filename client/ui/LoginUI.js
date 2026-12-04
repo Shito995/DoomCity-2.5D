@@ -35,6 +35,7 @@ export function loginScreen({ conn, allowOffline = true }) {
 
     el.addEventListener('click', (e) => {
       const b = e.target.closest('[data-l]'); if (!b || st.busy) return;
+      const srvIn = el.querySelector('#lgSrv'); if (srvIn && srvIn.value.trim()) conn.setServer(srvIn.value);   // не терять введённый адрес при перерисовке
       if (b.dataset.l === 'tab') { st.nick = el.querySelector('#lgNick').value; st.tab = b.dataset.v; st.err = ''; draw(); }
       if (b.dataset.l === 'title' && ++st.taps >= 5) { st.nick = el.querySelector('#lgNick').value; st.serverOpen = true; draw(); }
       if (b.dataset.l === 'offline') done({ mode: 'offline' });

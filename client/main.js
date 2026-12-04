@@ -2,6 +2,7 @@ import './ui/styles.css';
 import { GameAPI } from '../core/GameAPI.js';
 import { LocalGameAdapter, safeLocalStorage } from '../adapters/local/LocalGameAdapter.js';
 import { PHPGameAdapter } from '../adapters/php/PHPGameAdapter.js';
+import { ServerGameAdapter } from '../adapters/server/ServerGameAdapter.js';
 import { GameClient } from './GameClient.js';
 import { ServerConnection } from './net/ServerConnection.js';
 import { loginScreen, restoreSession } from './ui/LoginUI.js';
@@ -29,11 +30,10 @@ async function boot() {
     if (!me) { const r = await loginScreen({ conn }); if (r.mode === 'online') me = conn.me; }
     if (me) online = conn;
   }
-  // Сетевой аккаунт: свое сохранение на телефоне (мир и бои пока считаются здесь, перенос на сервер — следующие версии)
-  const saveKey = online ? `doomcity25d_online_${online.base.replace(/^https?:\/\//, '').replace(/[^a-z0-9.-]/gi, '_')}_${online.me.account.id}` : undefined;
-  const adapter = usePhp
-    ? new PHPGameAdapter({ baseUrl: apiUrl })
-    : new LocalGameAdapter({ storage: safeLocalStorage(), seed, ...(saveKey ? { saveKey } : {}) });
+  // 0.19: сетевой аккаунт — всё считает игровой сервер 2.5D (server-node); без сервера — движок на телефоне с ботами
+  let adapter;
+  if (online) { adapter = new ServerGameAdapter({ conn: online }); adapter.connectPush(); }
+  else adapter = usePhp ? new PHPGameAdapter({ baseUrl: apiUrl }) : new LocalGameAdapter({ storage: safeLocalStorage(), seed });
   const api = new GameAPI(adapter);
   const client = new GameClient({ api, debug: DEV && params.has('debug'), lab: DEV && params.has('lab'), devTools: DEV, online });
   if (DEV) window.__doomcity = { api, client, online }; // для отладки из консоли браузера и автотестов

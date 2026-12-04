@@ -20,3 +20,4 @@ android-shell/local.properties
 *.jks
 .preview/
 android-shell/app/src/main/assets/game/
+server-node/node_modules/

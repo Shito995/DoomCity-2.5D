@@ -18,9 +18,9 @@ export class AppearanceUI {
     el.addEventListener('input', (e) => { if (e.target.id === 'lkName') { this.st.name = e.target.value; this._err(); } });
   }
 
-  open({ first = false } = {}) {
+  open({ first = false, create = null } = {}) {
     const p = this.api.player || {};
-    this.first = first;
+    this.first = first; this.create = create;   // create — создать героя на сервере (вместо сохранения внешности)
     const locked = this.lockedName();   // сетевой аккаунт: имя героя = ник, поменять нельзя
     this.st = { name: locked || (p.name && p.name !== 'Странник' ? p.name : ''), sexId: p.sexId || 1, look: normLook(p.sexId || 1, p.look || {}), locked: !!locked };
     this.isOpen = true;
@@ -68,9 +68,13 @@ export class AppearanceUI {
     if (a === 'save') {
       const name = (st.name || '').trim();
       if (!name) { this._err('Придумай имя героя'); this.el.querySelector('#lkName')?.focus(); return; }
-      const r = await this.api.setAppearance({ name, sexId: st.sexId, look: st.look });
-      if (!r.ok) { this._err(r.error.message); return; }
-      await this.onSaved?.({ name, sexId: st.sexId, look: st.look, first: this.first });
+      if (this.create) {
+        try { await this.create({ name, sexId: st.sexId, look: st.look }); } catch (e) { this._err(e.message); return; }
+      } else {
+        const r = await this.api.setAppearance({ name, sexId: st.sexId, look: st.look });
+        if (!r.ok) { this._err(r.error.message); return; }
+        await this.onSaved?.({ name, sexId: st.sexId, look: st.look, first: this.first });
+      }
       this.toast(this.first ? `Добро пожаловать в Город, ${name}!` : 'Внешность сохранена');
       this.close();
     }
