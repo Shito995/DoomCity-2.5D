@@ -7,6 +7,8 @@ def appVersion = project.findProperty('appVersion') ?: '0.14.8'
 def appCode = (project.findProperty('appCode') ?: '1') as int
 // 0.19: bundled=true — все файлы игры внутри APK (app/src/main/assets/game, кладёт сборка), сайт не нужен
 def bundled = (project.findProperty('bundled') ?: 'false') == 'true'
+// канал обновлений: выпуск GitHub, из которого игра берёт новые APK (app-preview — предварительные сборки)
+def channel = project.findProperty('appChannel') ?: ''
 
 android {
     namespace 'com.doomcity.tester'
@@ -19,6 +21,7 @@ android {
         versionName appVersion
         buildConfigField 'String', 'GAME_URL', "\"${gameUrl}\""
         buildConfigField 'boolean', 'BUNDLED', "${bundled}"
+        buildConfigField 'String', 'CHANNEL', "\"${channel}\""
     }
     buildFeatures { buildConfig true }
     compileOptions {
@@ -30,4 +33,6 @@ android {
 dependencies {
     // WebViewAssetLoader: файлы игры из APK по адресу https://appassets.androidplatform.net (обычный https-сайт для WebView)
     implementation 'androidx.webkit:webkit:1.11.0'
+    // FileProvider: передать скачанный APK системному установщику
+    implementation 'androidx.core:core:1.12.0'
 }

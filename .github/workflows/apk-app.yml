@@ -44,7 +44,7 @@ jobs:
         working-directory: android-shell
         run: |
           VERSION=$(node -p "require('../package.json').version")
-          gradle --no-daemon assembleDebug -Pbundled=true -PappCode=$((100000 + ${{ github.run_number }})) -PappVersion="$VERSION-app"
+          gradle --no-daemon assembleDebug -Pbundled=true -PappCode=$((100000 + ${{ github.run_number }})) -PappVersion="$VERSION-app" -PappChannel=app-preview
       - name: Имя файла
         run: cp android-shell/app/build/outputs/apk/debug/app-debug.apk DoomCity.apk && ls -la DoomCity.apk
       - name: Предварительная сборка (релиз app-preview)
@@ -53,3 +53,13 @@ jobs:
         run: |
           gh release view app-preview >/dev/null 2>&1 || gh release create app-preview --title "APK: игра внутри приложения (предварительно)" --notes "Предварительная сборка большого обновления. Не для тестировщиков." --prerelease --target big-online
           gh release upload app-preview DoomCity.apk --clobber
+          # номер сборки и «Что нового» в описании выпуска — по ним игра на телефоне предлагает обновиться
+          CODE=$((100000 + ${{ github.run_number }}))
+          VERSION=$(node -p "require('./package.json').version")
+          node -e "
+            // предварительная сборка: «Что нового» — из описания последнего изменения (части через «;»)
+            const subj=process.argv[2].replace(/^big-online:\s*/,'');
+            const lines=subj.split(/;\s*/).filter(Boolean).map(x=>'- '+x.charAt(0).toUpperCase()+x.slice(1)).join('\n');
+            require('fs').writeFileSync('notes.md','<!-- doomcity-apk code=$CODE version='+process.argv[1]+' -->\nПредварительная сборка большого обновления. Не для тестировщиков.\n\n'+lines+'\n');
+          " "$VERSION" "$(git log -1 --format=%s)"
+          gh release edit app-preview --title "DoomCity $VERSION (сборка ${{ github.run_number }}, предварительно)" --notes-file notes.md
