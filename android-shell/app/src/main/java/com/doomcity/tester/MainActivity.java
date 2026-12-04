@@ -7,18 +7,24 @@ import android.os.Bundle;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceResponse;
+import androidx.webkit.WebViewAssetLoader;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
-// Оболочка игры для тестировщиков: на весь экран открывает версию игры для тестировщиков с сайта.
-// Обновления приходят сами (новая версия сайта при следующем запуске). Сохранения — localStorage WebView на телефоне.
-// Нет сети — показывается assets/offline.html с кнопкой «Повторить».
+// Приложение игры. Два варианта сборки:
+//   BUNDLED (0.19) — все файлы игры внутри APK (assets/game), открываются как https://appassets.androidplatform.net/assets/game/
+//                    через WebViewAssetLoader; игра запускается без сайта, новая версия — новым APK;
+//   иначе           — оболочка 0.14.8: открывает версию игры для тестировщиков с сайта (GAME_URL).
+// Сохранения — localStorage WebView на телефоне. Нет сети (вариант с сайтом) — assets/offline.html с кнопкой «Повторить».
 public class MainActivity extends Activity {
     private WebView web;
-    private final String home = BuildConfig.GAME_URL;
+    private static final String ASSETS_HOST = "appassets.androidplatform.net";
+    private final String home = BuildConfig.BUNDLED ? "https://" + ASSETS_HOST + "/assets/game/index.html" : BuildConfig.GAME_URL;
+    private WebViewAssetLoader assets;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override
@@ -35,7 +41,12 @@ public class MainActivity extends Activity {
         s.setSupportZoom(false);
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         web.addJavascriptInterface(new Bridge(), "DoomCityApp");
+        assets = new WebViewAssetLoader.Builder().setDomain(ASSETS_HOST).addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this)).build();
         web.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                return assets.shouldInterceptRequest(r.getUrl());   // файлы игры из APK; всё остальное (сервер, GitHub) — из сети
+            }
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl(), h = Uri.parse(home);
@@ -52,6 +63,7 @@ public class MainActivity extends Activity {
     }
 
     private void open() {
+        if (BuildConfig.BUNDLED) { web.loadUrl(home + "?app=1"); return; }
         // метка времени — свежая страница игры при каждом запуске (картинки и скрипты берутся из кэша)
         web.loadUrl(home + (home.contains("?") ? "&" : "?") + "app=1&t=" + System.currentTimeMillis());
     }

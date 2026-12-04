@@ -19,3 +19,4 @@ android-shell/local.properties
 *.keystore
 *.jks
 .preview/
+android-shell/app/src/main/assets/game/

@@ -1,0 +1,55 @@
+name: APK — игра внутри приложения
+
+# 0.19: все файлы игры (сборка для тестировщиков, dist/) кладутся внутрь APK (android-shell, -Pbundled=true).
+# Игра запускается без сайта; новая версия — новым APK. Пока — предварительная сборка (релиз app-preview, не для тестировщиков).
+on:
+  push:
+    branches: [big-online]
+    paths: ['android-shell/**', '.github/workflows/apk-app.yml', 'client/**', 'core/**', 'data/**', 'adapters/**', 'assets/**', 'index.html', 'package.json']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Сборка игры (для тестировщиков, без инструментов разработчика)
+        run: npm run build
+      - name: Файлы игры внутрь APK
+        run: |
+          mkdir -p android-shell/app/src/main/assets/game
+          cp -r dist/. android-shell/app/src/main/assets/game/
+          du -sh android-shell/app/src/main/assets/game
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Ключ подписи (кэш, тот же, что у APK для тестировщиков)
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: doomcity-tester-debug-keystore
+      - name: Сборка APK
+        working-directory: android-shell
+        run: |
+          VERSION=$(node -p "require('../package.json').version")
+          gradle --no-daemon assembleDebug -Pbundled=true -PappCode=$((100000 + ${{ github.run_number }})) -PappVersion="$VERSION-app"
+      - name: Имя файла
+        run: cp android-shell/app/build/outputs/apk/debug/app-debug.apk DoomCity.apk && ls -la DoomCity.apk
+      - name: Предварительная сборка (релиз app-preview)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view app-preview >/dev/null 2>&1 || gh release create app-preview --title "APK: игра внутри приложения (предварительно)" --notes "Предварительная сборка большого обновления. Не для тестировщиков." --prerelease --target big-online
+          gh release upload app-preview DoomCity.apk --clobber

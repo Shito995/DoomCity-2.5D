@@ -5,6 +5,8 @@ plugins { id 'com.android.application' }
 def gameUrl = project.findProperty('gameUrl') ?: 'https://shito995.github.io/DoomCity-2.5D/'
 def appVersion = project.findProperty('appVersion') ?: '0.14.8'
 def appCode = (project.findProperty('appCode') ?: '1') as int
+// 0.19: bundled=true — все файлы игры внутри APK (app/src/main/assets/game, кладёт сборка), сайт не нужен
+def bundled = (project.findProperty('bundled') ?: 'false') == 'true'
 
 android {
     namespace 'com.doomcity.tester'
@@ -16,10 +18,16 @@ android {
         versionCode appCode
         versionName appVersion
         buildConfigField 'String', 'GAME_URL', "\"${gameUrl}\""
+        buildConfigField 'boolean', 'BUNDLED', "${bundled}"
     }
     buildFeatures { buildConfig true }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+}
+
+dependencies {
+    // WebViewAssetLoader: файлы игры из APK по адресу https://appassets.androidplatform.net (обычный https-сайт для WebView)
+    implementation 'androidx.webkit:webkit:1.11.0'
 }
