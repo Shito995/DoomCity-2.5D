@@ -221,9 +221,13 @@ export class BuildingSystem {
     const used = Object.keys(c.storage || {}).length;
     v.info = [`Хранилище: занято ${used} из ${places} мест.`];
     const next = bought < B.maxPurchases ? BANK_PLACE_COST.find(p => p.place === bought) : null;
-    if (next) v.actions.push({ id: 'bank_buy', label: `Купить ещё место — ${next.coin ? next.coin + ' 💰' : next.gold + ' респ.'}`, enabled: !!next.coin && c.money >= next.coin, reason: next.coin ? null : GOLD });
+    if (next) v.actions.push({ id: 'bank_buy', label: `Купить ещё место — ${next.coin ? next.coin + ' фер.' : next.gold + ' респ.'}`, enabled: !!next.coin && c.money >= next.coin, reason: next.coin ? null : GOLD });
     for (const x of this.inv.bagList(c)) v.actions.push({ id: 'bank_put', arg: x.item.id, label: `Положить: ${x.item.name}${x.n > 1 ? ' ×' + x.n : ''}`, enabled: !!c.storage?.[x.item.id] || used < places, reason: used < places ? null : 'Нет мест' });
-    for (const [id, s] of Object.entries(c.storage || {})) v.actions.push({ id: 'bank_take', arg: id, label: `Забрать: ${CATALOG[id]?.name || id}${s.n > 1 ? ' ×' + s.n : ''}` });
+    // 0.15.3: у «Забрать» не было enabled — кнопка рисовалась неактивной, вещи нельзя было вернуть
+    for (const [id, s] of Object.entries(c.storage || {})) {
+      const fit = this.inv.canFit(c, Number(id), s.n);
+      v.actions.push({ id: 'bank_take', arg: id, label: `Забрать: ${CATALOG[id]?.name || id}${s.n > 1 ? ' ×' + s.n : ''}`, enabled: fit, reason: fit ? null : 'Нет места в сумке' });
+    }
     v.actions.push({ id: 'back', label: '← Назад' });
     return v;
   }

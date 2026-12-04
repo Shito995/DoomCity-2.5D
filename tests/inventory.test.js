@@ -61,7 +61,14 @@ describe('Защита от дублирования вещей и денег', 
     g.buildingAction({ id: 490, action: 'bank_put', arg: 94 });
     expect(() => g.buildingAction({ id: 490, action: 'bank_put', arg: 94 })).toThrow();
     expect(total(g)(94)).toBe(3);
+    // 0.15.3: кнопка «Забрать» доступна (раньше у неё не было enabled — в окне она была серой)
+    const take = g.buildingAction({ id: 490, action: 'bank' }).view.actions.find(x => x.id === 'bank_take');
+    expect(take).toMatchObject({ arg: '94', enabled: true });
+    g.buildingAction({ id: 490, action: 'bank_take', arg: take.arg });
+    expect(c.bag[94]).toBe(3);
+    g.buildingAction({ id: 490, action: 'bank_put', arg: 94 });
     c.bag = { 84: 1, 86: 1, 88: 1, 5000: 1, 5011: 1 };
+    expect(g.buildingAction({ id: 490, action: 'bank' }).view.actions.find(x => x.id === 'bank_take')).toMatchObject({ enabled: false, reason: 'Нет места в сумке' });
     expect(() => g.buildingAction({ id: 490, action: 'bank_take', arg: 94 })).toThrow('НЕТ СВОБОДНОГО МЕСТА');
     expect(c.storage[94].n).toBe(3);
     g.buildingAction({ id: 490, action: 'bank_buy' });

@@ -34,7 +34,7 @@ export class BuildingUI {
     const main = v.actions.filter(a => !a.quest), quests = v.actions.filter(a => a.quest);
     const btn = (a) => {
       const icon = a.color ? `<span style="color:${esc(a.color)}">●</span>` : (a.id === 'buy' || a.id === 'sell') ? itemIcon(a.arg) : ACTION_ICONS[a.id] ?? '';
-      return button(a.id, `${icon} ${esc(a.label)}${!a.enabled && a.reason ? ` <small>(${esc(a.reason)})</small>` : ''}`, { disabled: !a.enabled, arg: a.arg ?? '' });
+      return button(a.id, `${icon} ${esc(a.label)}${a.enabled === false && a.reason ? ` <small>(${esc(a.reason)})</small>` : ''}`, { disabled: a.enabled === false, arg: a.arg ?? '' });   // нет поля enabled — кнопка доступна
     };
     h += main.map(btn).join('');
     if (v.shop) h += tradeHtml('buy', v.shop);
