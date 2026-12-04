@@ -50,6 +50,17 @@ export const PROC = {
     for (let k = 0; k < 6; k++) { const x = Math.random() * s; const g = c.createLinearGradient(0, 0, 0, s); g.addColorStop(0, 'rgba(30,25,20,.4)'); g.addColorStop(1, 'rgba(30,25,20,0)'); c.fillStyle = g; c.fillRect(x, 0, rnd(6, 18), s); }
     c.fillStyle = '#4f4a44'; c.fillRect(0, s - 7, s, 7); drawWindows(c, s, '#3a3631');
   },
+  // земля из бетонных плит (двор, руины, военные и промзоны) — без окон: tex_concrete — стена дома
+  tex_slab(c, s) {
+    c.fillStyle = '#6e6962'; c.fillRect(0, 0, s, s); specks(c, s, 2200, ['#645f58', '#79746c', '#5b5650', '#827c73']);
+    const n = 2, st = s / n;
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { c.fillStyle = `rgba(${pick(['40,35,30', '90,85,78', '55,50,44'])},${rnd(0.06, 0.18).toFixed(2)})`; c.fillRect(i * st, j * st, st, st); }
+    c.strokeStyle = '#3e3a35'; c.lineWidth = 4;
+    for (let i = 0; i <= n; i++) { c.beginPath(); c.moveTo(i * st, 0); c.lineTo(i * st, s); c.stroke(); c.beginPath(); c.moveTo(0, i * st); c.lineTo(s, i * st); c.stroke(); }
+    c.strokeStyle = 'rgba(25,22,20,.7)'; c.lineWidth = 1.4;
+    for (let k = 0; k < 6; k++) { c.beginPath(); let x = Math.random() * s, y = Math.random() * s; c.moveTo(x, y); for (let j = 0; j < 7; j++) { x += rnd(-18, 18); y += rnd(-18, 18); c.lineTo(x, y); } c.stroke(); }
+    c.fillStyle = 'rgba(60,40,22,.2)'; for (let k = 0; k < 5; k++) { c.beginPath(); c.ellipse(Math.random() * s, Math.random() * s, rnd(10, 40), rnd(6, 22), Math.random() * 3, 0, 7); c.fill(); }
+  },
   tex_brick(c, s) {
     c.fillStyle = '#3e3029'; c.fillRect(0, 0, s, s); const bh = s / 16, bw = s / 8;
     for (let r = 0; r < 16; r++) for (let i = -1; i < 9; i++) { const x = i * bw + (r % 2 ? bw / 2 : 0); c.fillStyle = pick(['#7a3e2b', '#6b3424', '#83482f', '#5e2f22', '#714030']); c.fillRect(x + 1, r * bh + 1, bw - 2, bh - 2); }
