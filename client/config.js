@@ -2,7 +2,7 @@
 // Игровые правила здесь не хранятся — они в core/ и на сервере.
 export const CLIENT_CONFIG = {
   // 0.18: id заметки GitHub Gist, куда DoomCity Server Manager пишет адрес сервера 2.5D (doomcity-server.json); пусто — адрес вводится на экране входа
-  serverGist: "",
+  serverGist: "e4db6144dc60dbb8eb2c140b832dba69",
   // …или публичная заметка этого владельца GitHub с файлом doomcity-server.json (Server Manager создаёт её сам)
   serverGistOwner: "",
   chunkLoadRadius: 1,          // сколько соседних чанков держать загруженными
