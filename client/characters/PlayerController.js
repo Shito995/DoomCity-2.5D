@@ -68,7 +68,12 @@ export class PlayerController {
     animModel(m, !!mv, this.ph);
 
     // двери рядом
-    this.nearDoor = this.world.doors.find(d => Math.hypot(m.position.x - d.x, m.position.z - d.z) < CLIENT_CONFIG.doorRadius) || null;
+    // ближайшая постройка: у двери или вплотную к любой её стене
+    const P = m.position, R = CLIENT_CONFIG.doorRadius;
+    const gap = (d) => d.rect ? Math.hypot(Math.max(d.rect.minX - P.x, 0, P.x - d.rect.maxX), Math.max(d.rect.minZ - P.z, 0, P.z - d.rect.maxZ)) : Infinity;
+    let best = null, bestD = Infinity;
+    for (const d of this.world.doors) { const k = Math.min(Math.hypot(P.x - d.x, P.z - d.z), gap(d) + 0.2); if (k < R && k < bestD) { best = d; bestD = k; } }
+    this.nearDoor = best;
     if (this.nearDoor && this.pendingDoor && this.nearDoor.buildingId === this.pendingDoor.buildingId && !this.target) {
       const d = this.pendingDoor; this.pendingDoor = null; this.onArriveDoor?.(d);
     }

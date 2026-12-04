@@ -124,7 +124,9 @@ function makeBuilding(b, group, out, origin) {
       // знак «М» виден и в бою, и издалека; табличка с названием -- как у всех построек
       const m = makeMetroSign(); m.position.set(b.x, b.h + 3.2, b.z); group.add(m);
     }
-    const doorWorld = { buildingId: b.buildingId, name: b.name, x: origin.x + b.door.x, z: origin.z + b.door.z };
+    const doorWorld = { buildingId: b.buildingId, name: b.name, x: origin.x + b.door.x, z: origin.z + b.door.z,
+      // войти можно с любой стороны постройки, не только у двери
+      rect: { minX: origin.x + b.x - b.w / 2, maxX: origin.x + b.x + b.w / 2, minZ: origin.z + b.z - b.d / 2, maxZ: origin.z + b.z + b.d / 2 } };
     m.userData.door = doorWorld;
     out.clickable.push(m);
     out.doors.push(doorWorld);

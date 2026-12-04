@@ -88,3 +88,24 @@ describe('0.13: весь город оригинала', () => {
     expect(n).toBe(60);
   });
 });
+
+describe('0.13.2: постройки в клетке не накладываются, к каждой можно подойти', () => {
+  it('прямоугольники построек не пересекаются, двери не внутри чужих домов, центр клетки свободен', () => {
+    for (const d of Object.values(CHUNKS)) {
+      const bs = d.buildings.filter(b => b.buildingId);
+      for (let i = 0; i < bs.length; i++) {
+        const a = bs[i];
+        expect(Math.abs(a.x) < 5 + a.w / 2 && Math.abs(a.z) < 4 + a.d / 2, `${d.cell} ${a.name} на проходе`).toBe(false);
+        for (let j = 0; j < bs.length; j++) {
+          if (i === j) continue;
+          const b = bs[j];
+          const overlap = Math.abs(a.x - b.x) < (a.w + b.w) / 2 && Math.abs(a.z - b.z) < (a.d + b.d) / 2;
+          expect(overlap, `${d.cell}: ${a.name} / ${b.name}`).toBe(false);
+          const doorInside = Math.abs(a.door.x - b.x) < b.w / 2 && Math.abs(a.door.z - b.z) < b.d / 2;
+          expect(doorInside, `${d.cell}: дверь ${a.name} внутри ${b.name}`).toBe(false);
+        }
+      }
+    }
+    expect(CHUNKS['50_-100'].buildings.length).toBe(17);
+  });
+});

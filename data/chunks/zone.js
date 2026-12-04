@@ -25,6 +25,24 @@ const LOOK = {
 };
 const SLOTS = [[-21, -14], [0, -16], [21, -14], [-24, 11], [24, 11], [0, 16]];
 
+// Места построек в клетке без наложений: до 6 -- как раньше (SLOTS), больше -- ряды
+// по северному и южному краю (до 12), ещё больше -- по два ряда с каждой стороны,
+// между рядами проход. Центр клетки и проходы к соседям свободны. Только графика.
+export function layoutBuildings(n) {
+  if (n <= SLOTS.length) return SLOTS.slice(0, n).map(([x, z]) => ({ x, z, w: 10, d: 7 }));
+  const rows = n <= 12 ? [-16, 16] : [-21, 21, -9, 9];
+  const d = n <= 12 ? 7 : 5, per = Math.ceil(n / rows.length), half = Math.ceil(per / 2), out = [];
+  // по центру клетки -- проход к соседям (|x| < 5): дома только в полосах [-35, -5] и [5, 35]
+  const span = 30 / half, w = Math.min(10, span - 1.6);
+  rows.forEach((z) => {
+    for (let k = 0; k < per && out.length < n; k++) {
+      const side = k % 2 ? 1 : -1, idx = Math.floor(k / 2);
+      out.push({ x: +(side * (5 + (idx + 0.5) * span)).toFixed(2), z, w: +w.toFixed(2), d });
+    }
+  });
+  return out;
+}
+
 // Вид клетки по её названию в game.map (Река, Лес, Килкени-стрит, Развалины…) — ТОЛЬКО графика,
 // на правила не влияет: проходимость, популяция и постройки — из оригинала.
 export function biomeOf(cell) {
@@ -97,12 +115,12 @@ function cellDef(key, cell) {
   if (settled) def.roads.push({ tex: 'tex_sidewalk', x: 0, z: -1, w: 58, d: 40, rx: 12, ry: 8, y: 0.02 });
   if (B.road) def.roads.push({ tex: 'tex_asphalt', x: 0, z: 0, w: 80, d: 14, rx: 16, ry: 3, y: 0.03, color: 0x8a8a8a }, { tex: 'tex_asphalt', x: 0, z: 0, w: 12, d: 56, rx: 3, ry: 11, y: 0.03, color: 0x8a8a8a });
   if (B.deck) def.roads.push({ tex: 'tex_concrete', x: 0, z: 0, w: 80, d: 16, rx: 16, ry: 3, y: 0.3, color: 0x9a9088 });
-  blds.forEach((b, i) => {
-    const [x, z] = SLOTS[i % SLOTS.length], L = LOOK[b.type] || { tex: 'tex_concrete', h: 4 };
-    const w = 10, d = 7, front = z < 0 ? 1 : -1; // дверь смотрит в центр клетки
+  // Табличка с названием рисуется на самой постройке (WorldBuilder) -- второй не нужно.
+  layoutBuildings(blds.length).forEach((slot, i) => {
+    const b = blds[i], L = LOOK[b.type] || { tex: 'tex_concrete', h: 4 };
+    const { x, z, w, d } = slot, front = z < 0 ? 1 : -1; // дверь смотрит в центр клетки
     def.buildings.push({ buildingId: b.bId, name: b.name, type: b.type, x, z, w, d, h: L.h, tex: L.tex, ruined: !!L.ruined,
       door: { x, z: z + front * (d / 2 + 0.4) } });
-    def.signs.push({ text: b.name, x, y: L.h + 1.4, z: z + front * (d / 2), w: Math.min(7, 1.2 + b.name.length * 0.28) });
   });
   if (B.deck) {
     // мост: по воде идти нельзя, только по настилу
