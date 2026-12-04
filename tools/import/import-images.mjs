@@ -13,6 +13,20 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
 
+// Оригинальные значки шапки и меню: путь в game/image -> имя в assets/ui
+export const UI_FILES = {
+  'design/th_0/status_hp.gif': 'hp.gif',                 // main.tmpl: «Здоровье: …» (status_hp)
+  'design/th_0/status_ferr_coin.gif': 'ferr.gif',        // ферры (main.tmpl:151-158, money_info.tmpl)
+  'design/th_0/status_gold_coin.gif': 'gold.gif',        // респекты
+  'design/th_0/status_quest_coin.gif': 'quest_coin.gif', // Знаки Защитника
+  'design/th_0/status_premium.gif': 'premium.gif',       // благословение (main.tmpl:119-121)
+  'design/th_0/fast_menu.gif': 'fast_menu.gif',          // top_menu: «К меню»
+  'design/th_0/fast_info.gif': 'fast_info.gif',          // «К информации»
+  'design/th_0/fast_reload.gif': 'fast_reload.gif',      // «Обновить»
+  'design/th_0/bul.gif': 'bul.gif',                      // маркер пункта меню
+  'design/0/header.gif': 'header.gif'                    // шапка «Город без надежды»
+};
+
 export function itemFiles(files, size = 128) {
   const out = {};
   for (const f of files) { const m = f.match(/^(\d+)_(\d+)\.(gif|png|jpe?g)$/i); if (m && +m[2] === size) out[+m[1]] = f; }
@@ -46,6 +60,21 @@ function main() {
       if (big[id]) { copyFileSync(join(charDir, big[id]), join(out('mobs-big'), `${id}.jpg`)); nb++; }
     }
   }
+  // 0.14: значки шапки (main.tmpl, money_info.tmpl, theme0.json) и звания (rank/<sex_id>/<faction_id>_<rank_id>.gif)
+  let nu = 0, nr = 0;
+  for (const [file, name] of Object.entries(UI_FILES)) {
+    const p = join(src, file);
+    if (existsSync(p)) { copyFileSync(p, join(out('ui'), name)); nu++; }
+  }
+  for (const sex of [1, 2]) {
+    const dir = join(src, 'rank', String(sex));
+    if (!existsSync(dir)) continue;
+    for (const f of readdirSync(dir)) {
+      const m = f.match(/^(\d+)_(\d+)\.(gif|png)$/i);
+      if (m && (content.ranks || []).some(r => r.factionId === +m[1] && r.rankId === +m[2])) { copyFileSync(join(dir, f), join(out('ranks'), `${sex}_${m[1]}_${m[2]}.${m[3].toLowerCase()}`)); nr++; }
+    }
+  }
+  console.log(`значков шапки: ${nu} из ${Object.keys(UI_FILES).length}; званий: ${nr}`);
   console.log(`предметов: ${ni} из ${Object.keys(content.items).length}; значков мобов: ${nm}; портретов мобов: ${nb} из ${Object.keys(content.mobs).length}`);
 }
 if (import.meta.url === `file://${process.argv[1]}`) main();

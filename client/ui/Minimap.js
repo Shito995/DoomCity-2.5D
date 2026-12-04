@@ -14,6 +14,9 @@ export class Minimap {
     this.t = 0;
   }
 
+  // 0.14: кнопки +/− на рамке мини-карты (только масштаб отображения)
+  zoomBy(f) { this.range = Math.max(30, Math.min(220, this.range * f)); this.draw(); }
+
   update(dt) {
     this.t += dt;
     if (this.t < 0.2) return;      // 5 кадров в секунду достаточно

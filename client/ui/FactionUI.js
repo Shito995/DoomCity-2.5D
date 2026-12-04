@@ -20,6 +20,23 @@ export class FactionUI {
     this.renderList();
   }
 
+  // 0.14: нажатие на Семью в шапке — сведения о своей Семье (тексты и бонусы из оригинала, через API)
+  async info() {
+    const r = await this.api.getFactionStatus();
+    if (!r.ok) { this.toast(r.error.message); return; }
+    const s = r.data.status, f = s.families.find(x => x.id === s.factionId);
+    if (s.required) return this.open();
+    if (!f) {
+      this.modal.show(`<h2>Новичок</h2><p class="about">Вы ещё не состоите в Семье. Семью выбирают один раз, когда персонаж достигнет нужного уровня (сейчас ${esc(s.level)}).</p>` +
+        `<p><b>Семьи Города:</b></p>` + s.families.map(x => `<div><i class="fbox" style="background:${esc(x.color)}"></i><b style="color:${esc(x.color)}">${esc(x.name)}</b> — <small>${esc(bonusText(x.bonusValues))}</small></div>`).join(''), () => {});
+      return;
+    }
+    this.modal.show(`<h2><i class="fbox" style="background:${esc(f.color)}"></i><span style="color:${esc(f.color)}">${esc(f.name)}</span></h2>
+      <div class="say" style="max-height:44vh;overflow:auto">${esc(f.text || '')}</div>
+      <p><b>Бонус Семьи:</b> ${esc(bonusText(f.bonusValues))}</p>
+      <p class="about">Столица — клетка [${esc(f.capital)}].</p>`, () => {});
+  }
+
   renderList() {
     const s = this.status;
     let h = `<h2>👥 Выбор Семьи</h2><p class="about">Вы достигли ${s.level} уровня. Новичкам здесь больше не место — пора выбрать Семью. Выбор делается один раз.</p>

@@ -11,7 +11,7 @@ export class DebugPanel {
     this.root = document.getElementById('debug');
     this.btn = document.getElementById('bDebug');
     this.open = enabled;
-    this.btn.onclick = () => { this.open = !this.open; this.render(); };
+    this.btn.onclick = () => { this.open = !this.open; this.render(); };   // кнопка в меню «Разработчик»
     document.getElementById('debugClose').onclick = () => { this.open = false; this.render(); };
     if (look) {
       const sel = document.createElement('select');

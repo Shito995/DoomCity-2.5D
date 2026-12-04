@@ -34,7 +34,12 @@ export class GameClient {
     const api = this.api;
     await preloadTextures();
     const render = this.render = new RenderEngine(document.body);
-    const hud = this.hud = new Hud();
+    const hud = this.hud = new Hud({
+      onName: () => { if (!this.combat?.active && !this.faction?.active) this.character.open('sheet'); },
+      onFamily: () => { if (!this.combat?.active && !this.faction?.active) this.faction.info(); },
+      onMinimapZoom: (f) => this.minimap?.zoomBy(f),
+      onCity: () => { if (!this.combat?.active) this.cityMap.open(); }
+    });
     const modal = this.modal = new Modal();
     modal.onClose = () => setTimeout(() => this.checkFaction(this.api.player), 0); // после любого окна — не пора ли выбрать Семью
     new DebugPanel(api, { enabled: this.debugEnabled, look: { get: () => this.lookOverride(), set: (id) => this.setLookOverride(id) } });
@@ -66,7 +71,7 @@ export class GameClient {
     $('minimap').onclick = () => { if (!this.combat.active) this.cityMap.open(); };
     api.on('events', (evs) => this.onEvents(evs));
     bindItemCards(document.body, api, toast);   // картинка или название предмета → карточка
-    api.on('player', (p) => { $('hQuest').textContent = p.quest?.goal ? '📜 ' + p.quest.goal.replace(/<[^>]+>/g, '') : ''; this.questSummary = p.quest; });
+    api.on('player', (p) => { $('hQuest').textContent = p.quest?.goal ? 'Задание: ' + p.quest.goal.replace(/<[^>]+>/g, '') : ''; this.questSummary = p.quest; });
     this.character = new CharacterUI({ api, modal, toast, look: () => this.currentLook() });
     this.lab = new LabUI({ api, modal, toast, onFight: (setup) => this.combat.startLab(setup) });
     $('bLab').onclick = () => { if (!this.combat.active && !this.faction.active) this.lab.open(); };
@@ -88,7 +93,8 @@ export class GameClient {
       api.reportPosition(+player.position.x.toFixed(2), +player.position.z.toFixed(2));
     };
     $('actionBtn').onclick = () => { if (player.nearDoor) this.buildings.open(player.nearDoor.buildingId); };
-    $('bChar').onclick = () => { if (!this.combat.active && !this.faction.active) this.character.open(); };
+    $('bBag').onclick = () => { if (!this.combat.active && !this.faction.active) this.character.open('inv'); };
+    $('bChar').onclick = () => { if (!this.combat.active && !this.faction.active) this.character.open('sheet'); };
     $('bLoc').onclick = () => { if (!this.combat.active && !this.faction.active) this.showLocation(); };
     render.setDistance(CLIENT_CONFIG.cameraDistance);
     this.intro = init.data.intro || null;
@@ -114,7 +120,7 @@ export class GameClient {
       if (exploring && player.nearDoor) { btn.style.display = 'block'; btn.textContent = '🚪 Войти: ' + player.nearDoor.name; }
       else btn.style.display = 'none';
       const def = world.defAt(player.position.x, player.position.z);
-      hud.setLocation(def ? (def.safe ? '🏚 ' + def.name : '☠ ' + def.name + ' — опасно') : '');
+      hud.setLocation(def);
     });
     render.start();
     this.showIntro();

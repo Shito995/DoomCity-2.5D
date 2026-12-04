@@ -132,7 +132,7 @@ export function buildContent(t) {
   out.fishing = Object.fromEntries((t.building_fishing || []).map(f => [f.b_id, { bId: n0(f.b_id), level: n0(f.level), mobId: n0(f.mob_id), activity: n0(f.activity), size: n0(f.size), relief: n0(f.relief), position: n0(f.position), feed: n0(f.feed) }]));
   out.perkBuildings = {};
   for (const r of t.perk_building || []) (out.perkBuildings[r.b_id] ||= []).push(n0(r.perk_id));
-  out.ranks = (t.rank || []).map(r => ({ factionId: n0(r.faction_id), rankId: n0(r.rank_id), rating: n0(r.rating), name: texts[r.info_id]?.m1 || null }));
+  out.ranks = (t.rank || []).map(r => ({ factionId: n0(r.faction_id), rankId: n0(r.rank_id), rating: n0(r.rating), name: texts[r.info_id]?.m1 || null, nameF: texts[r.info_id]?.m2 || texts[r.info_id]?.m1 || null }));
   out.bankPlaceCost = (t.bank_place_cost || []).map(r => ({ place: n0(r.bpa), coin: n0(r.coin), gold: n0(r.coin_gold) })).sort((a, b) => a.place - b.place);
   out.uiTexts = {};
   for (const r of t.tmpl_text || []) {

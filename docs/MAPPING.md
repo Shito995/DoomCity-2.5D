@@ -68,8 +68,10 @@
 | Бонусы Семьи и звания по рейтингу (`game.bonus`, `game.rank`) | `familyBonuses`, `rankOf` | ✅ |
 
 ## Функции и экраны
+
 | Оригинал (шаблон / действие) | Новая версия (API / модуль) | Статус |
 |---|---|---|
+| Шапка `main.tmpl` (php_game `views/game.php`): Имя [уровень] → `snapshot.name/lvl`; звание → `game.rank` (наибольший `rating` ≤ рейтинга, m1/m2 по полу) → `snapshot.rank`; значок `rank/<sex>/<faction>_<rank>.gif` → `assets/ranks/<sex>_<faction>_<rank>.gif`; цвет Семьи `.fraction_N` (css4.tmpl); «У вас N фер.» + `status_ferr_coin.gif`; «Здоровье» + `status_hp.gif`; «Локация: ■ имя [x:y]» | `client/ui/Hud.js`, `CharacterSystem.snapshot` (0.14) | ✅ (картинки — после импорта) |
 | `battle/battle.tmpl` раунд, таймер, «Затрачено ОД» | `CombatEngine` (планирование + выполнение), `CombatUI` | ✅ |
 | ba=1 отменить последнее | `combatCancelLast` | ✅ |
 | ba=2 закончить ход | `combatEndTurn` | ✅ |

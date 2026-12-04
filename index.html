@@ -6,18 +6,42 @@
   <title>Город без надежд — 2.5D</title>
 </head>
 <body>
-  <div id="hud">
-    <div class="name">🧍 <span id="hFaction">Новичок</span> · Ур. <span id="hLvl">1</span></div>
-    <div class="row"><span>❤ Здоровье</span><span id="hHp"></span></div>
+  <!-- 0.14: шапка по main.tmpl оригинала: имя [уровень] звание ■ Семья, здоровье, опыт, ферры, локация -->
+  <div id="hud" class="frame">
+    <div class="hname">
+      <span id="hPrem"></span><button id="hName" title="Характеристики персонажа"><u><span id="hNick">Странник</span> [<span id="hLvl">1</span>]</u></button>
+      <span id="hRank"></span><span id="hRankImg"></span>
+      <button id="hFam" title="Информация о Семье"><i class="fbox" id="hFamBox"></i><span id="hFaction">Новичок</span><b class="chev">›</b></button>
+    </div>
+    <div class="row"><span class="lbl"><span class="ico" data-ico="hud_heart"></span>Здоровье:</span><span id="hHp"></span></div>
     <div class="bar" id="hpbar"><i></i></div>
-    <div class="row"><span>⭐ До уровня</span><span id="hXp"></span></div>
+    <div class="row"><span class="lbl"><span class="ico" data-ico="hud_star"></span>До уровня:</span><span id="hXp"></span></div>
     <div class="bar" id="xpbar"><i></i></div>
-    <div class="row"><span>💰 <b id="hMoney"></b></span><span>🍶 <b id="hMed"></b></span></div>
-    <div id="hLoc">🏚 Город</div>
+    <div class="hfoot"><span id="hMoney"></span><span id="hLoc"></span></div>
     <div id="hQuest"></div>
   </div>
-  <canvas id="minimap" width="132" height="132"></canvas>
-  <div id="topbtns"><button class="btn" id="bDebug" title="Режим отладки">🐞</button><button class="btn" id="bLab" title="Тест боя: любые мобы, оружие, броня">⚔</button><button class="btn" id="bMap" title="Карта Города">🗺</button><button class="btn" id="bLoc" title="Описание места">📍</button><button class="btn" id="bQuest" title="Задания">📜</button><button class="btn" id="bChar" title="Персонаж">🎒</button></div>
+  <nav id="topbtns">
+    <button class="nbtn" id="bChar" title="Персонаж"><span class="ico" data-ico="nav_hero"></span>Герой</button>
+    <button class="nbtn" id="bMap" title="Карта Города"><span class="ico" data-ico="nav_map"></span>Карта</button>
+    <button class="nbtn" id="bLoc" title="Описание места"><span class="ico" data-ico="nav_places"></span>Место</button>
+    <button class="nbtn" id="bQuest" title="Задания"><span class="ico" data-ico="nav_quests"></span>Квесты</button>
+    <button class="nbtn" id="bBag" title="Рюкзак"><span class="ico" data-ico="nav_bag"></span>Сумка</button>
+    <button class="nbtn" id="bMenu" title="Меню"><span class="ico" data-ico="nav_menu"></span>Меню</button>
+  </nav>
+  <div id="gmenu" class="frame" hidden>
+    <button class="nbtn wide" id="mHud">Скрыть HUD</button>
+    <button class="nbtn wide" id="mMap">Свернуть мини-карту</button>
+    <div class="msep">Разработчик</div>
+    <button class="nbtn wide dev" id="bDebug" title="Журнал вызовов API"><span class="ico" data-ico="nav_dev"></span>Отладка</button>
+    <button class="nbtn wide dev" id="bLab" title="Любые мобы, оружие, броня">Тест боя</button>
+  </div>
+  <div id="mapbox" class="frame">
+    <button id="mapFold" title="Свернуть мини-карту"><span class="ico" data-ico="map_fold"></span></button>
+    <canvas id="minimap" width="132" height="132"></canvas>
+    <span class="north"><span class="ico" data-ico="map_north"></span>N</span>
+    <div class="mapz"><button id="mapIn" title="Ближе"><span class="ico" data-ico="map_plus"></span></button><button id="mapOut" title="Дальше"><span class="ico" data-ico="map_minus"></span></button><button id="mapCity" title="Карта Города"><span class="ico" data-ico="map_fit"></span></button></div>
+  </div>
+  <button id="hudToggle" class="frame"><span class="ico" data-ico="hud_eye"></span><span id="hudToggleT">Скрыть HUD</span></button>
   <button class="btn" id="actionBtn"></button>
   <div id="toast"></div>
   <div class="modal" id="modal"><div class="panel" id="panel"></div></div>
