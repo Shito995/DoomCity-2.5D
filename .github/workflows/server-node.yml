@@ -1,0 +1,27 @@
+name: Игровой сервер 2.5D — тесты
+
+on:
+  push:
+    branches: [big-online]
+    paths: ['server-node/**', 'core/**', 'data/**', 'tests/**', '.github/workflows/server-node.yml']
+  pull_request:
+    paths: ['server-node/**', 'core/**', 'data/**']
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Тесты правил и соответствия формулам PHP (vitest)
+        run: npx vitest run
+      - name: Тесты игрового сервера (защита, повторы, очередь, мусорные запросы)
+        working-directory: server-node
+        run: npm ci && npm test
+      - name: Сборка сервера в один файл
+        working-directory: server-node
+        run: node build.mjs
