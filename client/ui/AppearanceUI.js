@@ -8,8 +8,8 @@ import { SKIN_TONES, HAIRSTYLES, HAIR_COLORS, normLook } from '../characters/Her
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 
 export class AppearanceUI {
-  constructor({ api, toast, onClose }) {
-    Object.assign(this, { api, toast, onClose });
+  constructor({ api, toast, onClose, lockedName = () => null, onSaved = null }) {
+    Object.assign(this, { api, toast, onClose, lockedName, onSaved });
     this.isOpen = false;
     const el = this.el = document.createElement('div');
     el.id = 'lookScreen'; el.hidden = true;
@@ -21,7 +21,8 @@ export class AppearanceUI {
   open({ first = false } = {}) {
     const p = this.api.player || {};
     this.first = first;
-    this.st = { name: p.name && p.name !== 'Странник' ? p.name : '', sexId: p.sexId || 1, look: normLook(p.sexId || 1, p.look || {}) };
+    const locked = this.lockedName();   // сетевой аккаунт: имя героя = ник, поменять нельзя
+    this.st = { name: locked || (p.name && p.name !== 'Странник' ? p.name : ''), sexId: p.sexId || 1, look: normLook(p.sexId || 1, p.look || {}), locked: !!locked };
     this.isOpen = true;
     document.body.classList.add('cs-open');
     this.el.hidden = false;
@@ -36,8 +37,9 @@ export class AppearanceUI {
   _controls() {
     const { sexId, look } = this.st;
     const row = (title, html) => `<div class="lkrow"><div class="lkt">${title}</div><div class="lkopts">${html}</div></div>`;
-    let h = row('Имя', `<input id="lkName" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Например: Hek" value="${esc(this.st.name)}"><div class="lkerr"></div>`);
-    h += row('Пол', [[1, 'Мужской'], [2, 'Женский']].map(([v, l]) => `<button class="chip ${sexId === v ? 'on' : ''}" data-lk="sex" data-v="${v}">${l}</button>`).join(''));
+    let h = row('Имя', `<input id="lkName" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Например: Hek" value="${esc(this.st.name)}" ${this.st.locked ? 'readonly' : ''}><div class="lkerr"></div>`);
+    // на сервере пол выбирается один раз — при создании персонажа (как в оригинале)
+    if (!this.st.locked || this.first) h += row('Пол', [[1, 'Мужской'], [2, 'Женский']].map(([v, l]) => `<button class="chip ${sexId === v ? 'on' : ''}" data-lk="sex" data-v="${v}">${l}</button>`).join(''));
     h += row('Кожа', SKIN_TONES.map(t => `<button class="sw ${look.skin === t.id ? 'on' : ''}" data-lk="skin" data-v="${t.id}" title="${t.name}" style="background:${hex(mulTone(t.tint))}"></button>`).join(''));
     h += row('Причёска', HAIRSTYLES[sexId].map(([id, l]) => `<button class="chip ${look.hair === id ? 'on' : ''}" data-lk="hair" data-v="${id}">${l}</button>`).join(''));
     h += row('Цвет волос', HAIR_COLORS.map((c, i) => `<button class="sw ${look.hairColor === i ? 'on' : ''}" data-lk="hc" data-v="${i}" style="background:${hex(c)}"></button>`).join(''));
@@ -68,6 +70,7 @@ export class AppearanceUI {
       if (!name) { this._err('Придумай имя героя'); this.el.querySelector('#lkName')?.focus(); return; }
       const r = await this.api.setAppearance({ name, sexId: st.sexId, look: st.look });
       if (!r.ok) { this._err(r.error.message); return; }
+      await this.onSaved?.({ name, sexId: st.sexId, look: st.look, first: this.first });
       this.toast(this.first ? `Добро пожаловать в Город, ${name}!` : 'Внешность сохранена');
       this.close();
     }

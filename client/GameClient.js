@@ -29,7 +29,8 @@ const $ = (id) => document.getElementById(id);
 
 // GameClient — собирает графический клиент из модулей. Вся игровая логика — за GameAPI.
 export class GameClient {
-  constructor({ api, debug = false, lab = false, devTools = true }) {
+  constructor({ api, debug = false, lab = false, devTools = true, online = null }) {
+    this.online = online;   // 0.18: ServerConnection сетевого аккаунта или null (игра без сервера)
     this.api = api;
     this.debugEnabled = debug;
     this.devTools = devTools;
@@ -48,7 +49,7 @@ export class GameClient {
       onCity: () => { if (!this.combat?.active) this.cityMap.open(); }
     });
     const modal = this.modal = new Modal();
-    modal.onClose = () => setTimeout(() => { this.checkFaction(this.api.player); this._syncLook(this.api.player); }, 0); // после любого окна — не пора ли выбрать Семью
+    modal.onClose = () => setTimeout(() => { if (this._onlinePending) { this._onlinePending = false; this._syncOnline(); } this.checkFaction(this.api.player); this._syncLook(this.api.player); }, 0); // после любого окна — не пора ли выбрать Семью
     // версия для тестировщиков: раздела «Разработчик» в меню нет
     if (!this.devTools) document.querySelectorAll('#gmenu .msep, #gmenu .dev, #debug').forEach(el => el.remove());
     else new DebugPanel(api, { enabled: this.debugEnabled, look: { get: () => this.lookOverride(), set: (id) => this.setLookOverride(id) } });
@@ -88,7 +89,11 @@ export class GameClient {
     if (api.adapterName === 'php') $('bReset')?.remove();
     else if ($('bReset')) $('bReset').onclick = async () => { if (!confirm('Сбросить персонажа и начать заново?')) return; const x = await api.resetProgress(); if (x.ok) location.reload(); };
     if ($('bLab')) $('bLab').onclick = () => { if (!this.combat.active && !this.faction.active) this.lab.open(); };
-    this.appearance = new AppearanceUI({ api, toast, onClose: () => modal.onClose?.() });
+    this.appearance = new AppearanceUI({ api, toast, onClose: () => modal.onClose?.(),
+      // сетевой аккаунт: имя героя = ник аккаунта (как на сервере); персонаж и внешность — на сервер
+      lockedName: () => this.online?.me?.account.login || null,
+      onSaved: (st) => this._saveLookOnline(st) });
+    this._accountMenu();
     $('mLook').onclick = () => { if (!this.combat.active && !this.faction.active) this.appearance.open(); };
     this.faction = new FactionUI({ api, modal, toast, onJoined: (loc) => this.onFactionJoined(loc) });
 
@@ -142,6 +147,7 @@ export class GameClient {
     // окна «Доступно обновление» / «Игра обновлена» — не в бою и не поверх других окон
     this.updates = new UpdateNotice({ isBusy: () => this.combat.active || modal.isOpen || this.character.isOpen || this.faction.active || this.appearance.isOpen });
     this.started = true;
+    if (this.online) { if (modal.isOpen) this._onlinePending = true; else this._syncOnline(); }
   }
 
   onTap(x, y) {
@@ -206,7 +212,7 @@ export class GameClient {
   }
 
   showHelp() {
-    this.modal.show(`<h2>☠ ГОРОД БЕЗ НАДЕЖД ☠</h2><p><b>Тест 2.5D-графики.</b> Режим: <b>${this.api.adapterName === 'php' ? 'сервер PHP' : 'локальный (боты)'}</b>.</p>
+    this.modal.show(`<h2>☠ ГОРОД БЕЗ НАДЕЖД ☠</h2><p><b>Тест 2.5D-графики.</b> Режим: <b>${this.online ? 'аккаунт на сервере (' + esc(this.online.me.account.login) + ')' : this.api.adapterName === 'php' ? 'сервер PHP' : 'без сервера (боты)'}</b>.${this.online ? ' Аккаунт и герой — на сервере; мир и бои пока считаются на телефоне, перенос на сервер — в следующих версиях.' : ''}</p>
       <p>👆 <b>Нажми на землю</b> — персонаж пойдёт туда. Нажми на здание или врага — пойдёт к нему. Два пальца — приблизить/отдалить. На ПК: WASD и колесо мыши.</p>
       <p>⛺ Вы — новичок в <b>Лагере беженцев</b>. Семьи у вас пока нет: выбрать её можно с 15 уровня. 🏛 <b>Штаб</b> — работа и рассказы о Городе. 🛒 <b>Раздача припасов</b> — оружие, одежда, патроны и выпивка. 💰 <b>Скупщик трофеев</b> покупает добычу. 🏥 <b>Полевой госпиталь</b> лечит за деньги. 📍 — описание места.</p>
       <p>🦀 Твари водятся на <b>Северном острове</b> — к востоку и к югу от лагеря. Уровня здесь нет: растут <b>навыки</b> — каким оружием бьёшь, тот навык и растёт, а из навыков складывается уровень. Бой пошаговый: у тебя есть <b>очки действий (ОД)</b> на ход — трать их на шаги, удары и «Бухнуть», потом жми «Закончить ход».</p>
@@ -218,11 +224,40 @@ export class GameClient {
   currentLook() { return this.lookOverride() ?? this.api.player?.faction?.id ?? null; }
   applyLook() { this.player?.setLook(this.currentLook()); }
   // 0.15.0: 3D-герой по снимку игрока (пол и облик); первый запуск — окно «Внешность героя»
+  // 0.18: сетевой аккаунт — персонаж с сервера (имя, пол, внешность) переносится в игру; нет персонажа — «Создание героя».
+  async _syncOnline() {
+    const conn = this.online; if (!conn?.me) return;
+    const ch = conn.me.character, p = this.api.player || {};
+    if (!ch) { this._lookAsked = true; this.appearance.open({ first: true }); return; }
+    if (p.name !== ch.name || p.sexId !== ch.sexId || (ch.look && JSON.stringify(ch.look) !== JSON.stringify(p.look)) || !p.lookSet)
+      await this.api.setAppearance({ name: ch.name, sexId: ch.sexId, look: ch.look || p.look || {} });
+    toast(`Сервер: ${conn.me.account.login}${conn.me.account.role !== 'player' ? ' (' + (conn.me.account.role === 'superadmin' ? 'SuperAdmin' : 'Admin') + ')' : ''}`);
+  }
+
+  async _saveLookOnline(st) {
+    const conn = this.online; if (!conn?.me) return;
+    try {
+      if (!conn.me.character) await conn.createCharacter(st.sexId, st.look);
+      else await conn.saveLook(st.look);
+    } catch (e) { toast('Сервер: ' + e.message); }
+  }
+
+  _accountMenu() {
+    const menu = $('gmenu'); if (!menu || $('mAcc')) return;
+    const b = document.createElement('button'); b.className = 'nbtn wide'; b.id = 'mAcc';
+    b.textContent = this.online ? `Выйти из аккаунта ${this.online.me.account.login}` : 'Войти на сервер';
+    b.onclick = async () => {
+      if (this.online) { if (!confirm('Выйти из аккаунта?')) return; await this.online.logout(); }
+      location.reload();   // экран входа
+    };
+    menu.insertBefore(b, $('mHud'));
+  }
+
   _syncLook(p) {
     if (!this.player || !p) return;
     const key = JSON.stringify([p.sexId, p.look]);
     if (key !== this._lookKey) { this._lookKey = key; this.player.setAppearance(p); }
-    if (!p.lookSet && this.started && !this._lookAsked && !this.combat?.active && !this.modal.isOpen) { this._lookAsked = true; this.appearance.open({ first: true }); }
+    if (!p.lookSet && !this.online && this.started && !this._lookAsked && !this.combat?.active && !this.modal.isOpen) { this._lookAsked = true; this.appearance.open({ first: true }); }
   }
   setLookOverride(id) {
     try { id ? localStorage.setItem('doomcity_look', String(id)) : localStorage.removeItem('doomcity_look'); } catch {}

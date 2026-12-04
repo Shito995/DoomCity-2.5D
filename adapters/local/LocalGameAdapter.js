@@ -9,13 +9,14 @@ const SAVE_KEY = 'doomcity25d_save_v4';   // ключ прежний: сохра
 // ТОТ ЖЕ формат ответов, что будет у PHP-сервера.
 // Ответы копируются через JSON, чтобы клиент не мог случайно изменить состояние логики.
 export class LocalGameAdapter {
-  constructor({ storage = null, seed = Date.now(), now = () => Date.now(), latencyMs = 0 } = {}) {
+  constructor({ storage = null, seed = Date.now(), now = () => Date.now(), latencyMs = 0, saveKey = SAVE_KEY } = {}) {
+    this.saveKey = saveKey;   // 0.18: у сетевого аккаунта своё сохранение на телефоне — не смешивается с игрой без сервера
     this.name = 'local';
     this.storage = storage;
     this.latencyMs = latencyMs;
     this.engine = new GameEngine({ seed, now });
     if (storage) {
-      try { const raw = storage.getItem(SAVE_KEY); if (raw) this.engine.load(JSON.parse(raw)); } catch { /* повреждённое сохранение — начинаем заново */ }
+      try { const raw = storage.getItem(this.saveKey); if (raw) this.engine.load(JSON.parse(raw)); } catch { /* повреждённое сохранение — начинаем заново */ }
     }
     const g = this.engine;
     const combat = (type) => (p) => g.combatAction(type, p);
@@ -95,7 +96,7 @@ export class LocalGameAdapter {
 
   _persist() {
     if (!this.storage) return;
-    try { this.storage.setItem(SAVE_KEY, JSON.stringify(this.engine.save())); } catch { /* хранилище недоступно */ }
+    try { this.storage.setItem(this.saveKey, JSON.stringify(this.engine.save())); } catch { /* хранилище недоступно */ }
   }
 }
 
