@@ -253,3 +253,4 @@ body.fighting #debug{display:none!important}
 #citymap .cm-b{margin-top:4px}
 #citymap .cm-r{margin-top:4px;color:#8fd6e0}
 @media (max-width:420px){#citymap .cm-hint{display:none}}
+#citymap .cm-legend i.metro,#citymap .cm-metro{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;border-radius:50%;background:#1a5fb4;color:#fff;font:bold 10px sans-serif;font-style:normal;border:1.5px solid #fff;vertical-align:middle}

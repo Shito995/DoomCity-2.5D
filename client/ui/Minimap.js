@@ -40,6 +40,7 @@ export class Minimap {
         g.fillStyle = b.type === 8 ? '#7a2e2e' : b.type === 7 ? '#2e8a9a' : '#8a8a80';
         g.fillRect(x - b.w * k / 2, y - b.d * k / 2, b.w * k, b.d * k);
         if (NPC_TYPES.has(b.type)) { g.fillStyle = '#f0c040'; g.beginPath(); g.arc(x, y, 2.4, 0, 7); g.fill(); }
+        if (b.type === 7) { g.fillStyle = '#1a5fb4'; g.beginPath(); g.arc(x, y, 6, 0, 7); g.fill(); g.fillStyle = '#fff'; g.font = 'bold 9px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('М', x, y + 0.5); g.textBaseline = 'alphabetic'; }
         const isTarget = tg.buildings.includes(b.buildingId) || tg.types.includes(b.type) || (tg.ownTypes.includes(b.type) && def.factionOwner === this.getFaction());
         if (isTarget) { g.fillStyle = '#ffd34d'; g.font = 'bold 13px sans-serif'; g.textAlign = 'center'; g.fillText('!', x, y - 4); }
       }

@@ -17,6 +17,17 @@ function makeSign(text, w = 6) {
   return s;
 }
 
+// Знак метро над станцией (game.building type 7): синий круг с «М» — видно издалека (только графика).
+function makeMetroSign() {
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256; const c = cv.getContext('2d');
+  c.fillStyle = '#1a5fb4'; c.beginPath(); c.arc(128, 128, 118, 0, 7); c.fill();
+  c.lineWidth = 14; c.strokeStyle = '#ffffff'; c.stroke();
+  c.fillStyle = '#ffffff'; c.font = 'bold 150px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('М', 128, 138);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), fog: false }));
+  s.scale.set(2.6, 2.6, 1);
+  return s;
+}
+
 export function buildChunk(def) {
   const o = chunkOrigin(def.cx, def.cy);
   const group = new THREE.Group();
@@ -108,7 +119,11 @@ function makeBuilding(b, group, out, origin) {
     const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), M({ color: 0xffc070, emissive: 0xffa040, emissiveIntensity: 2 }));
     lamp.position.set(b.door.x, 2.95, b.z + b.d / 2 + 0.3); group.add(lamp);
     const pl = new THREE.PointLight(0xffa050, 1.3, 10, 1.6); pl.position.set(b.door.x, 2.8, b.z + b.d / 2 + 1); group.add(pl);
-    const s = makeSign(b.name, 6.5); s.position.set(b.x, b.h + 1.1, b.z + b.d / 2); s.userData.sign = true; group.add(s);
+    const s = makeSign(b.type === 7 ? 'Ⓜ ' + b.name : b.name, 6.5); s.position.set(b.x, b.h + 1.1, b.z + b.d / 2); s.userData.sign = true; group.add(s);
+    if (b.type === 7) {
+      // знак «М» виден и в бою, и издалека; табличка с названием -- как у всех построек
+      const m = makeMetroSign(); m.position.set(b.x, b.h + 3.2, b.z); group.add(m);
+    }
     const doorWorld = { buildingId: b.buildingId, name: b.name, x: origin.x + b.door.x, z: origin.z + b.door.z };
     m.userData.door = doorWorld;
     out.clickable.push(m);

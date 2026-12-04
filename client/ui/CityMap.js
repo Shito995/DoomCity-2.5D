@@ -21,7 +21,7 @@ export class CityMap {
     this.root.id = 'citymap';
     this.root.innerHTML = `<canvas></canvas>
       <div class="cm-top"><b>Карта Города</b><span class="cm-hint">двигай пальцем · два пальца — масштаб</span><button class="btn cm-me-btn" title="Где я">📍</button><button class="btn cm-city" title="Весь Город">🏙</button><button class="btn cm-close" title="Закрыть">✕</button></div>
-      <div class="cm-legend"><span><i style="background:#2e8a9a"></i>метро</span><span><i style="background:#e0a040"></i>постройка</span><span><i style="background:#7a2e2e"></i>руины</span><span><i class="me"></i>вы</span><span><i style="background:#ffd34d"></i>цель</span></div>
+      <div class="cm-legend"><span><i class="metro">М</i>метро</span><span><i style="background:#e0a040"></i>постройка</span><span><i style="background:#7a2e2e"></i>руины</span><span><i class="me"></i>вы</span><span><i style="background:#ffd34d"></i>цель</span></div>
       <div class="cm-info"></div>`;
     document.body.appendChild(this.root);
     this.cv = this.root.querySelector('canvas');
@@ -121,10 +121,11 @@ export class CityMap {
     const fam = FAM[c.factionOwner];
     const routes = this.data.routes.filter(r => r.fromCell === cell);
     const target = (id) => this.data.cells.flatMap(x => x.buildings).find(b => b.id === id)?.name || id;
-    this.info.innerHTML = `<b>${esc(c.name || 'Без названия')}</b> <span class="cm-xy">[${esc(c.cell)}]</span>${cell === this.here ? ' · <b class="cm-me">вы здесь</b>' : ''}<br>
+    const metro = c.buildings.filter(b => b.type === 7);
+    this.info.innerHTML = `${metro.length ? '<span class="cm-metro">М</span> ' : ''}<b>${esc(c.name || 'Без названия')}</b> <span class="cm-xy">[${esc(c.cell)}]</span>${cell === this.here ? ' · <b class="cm-me">вы здесь</b>' : ''}<br>
       <span class="cm-sub">${esc(BIOME_NAME[c.biome] || c.biome)}${c.walkable ? '' : ' · не пройти'}${c.danger ? ' · водятся твари' : ''}${fam ? ` · <span style="color:${fam.color}">квартал Семьи ${esc(fam.name)}</span>` : ''}</span>
-      ${c.buildings.length ? `<div class="cm-b">${c.buildings.map(b => `${TYPE_ICON[b.type] || '🏠'} ${esc(b.name)}`).join('<br>')}</div>` : ''}
-      ${routes.length ? `<div class="cm-r">Ⓜ отсюда: ${routes.map(r => `${esc(target(r.to))} [${esc(r.toCell)}] — ${r.cost} 💰`).join('; ')}</div>` : ''}`;
+      ${c.buildings.length ? `<div class="cm-b">${c.buildings.map(b => b.type === 7 ? `<span class="cm-metro">М</span> <b>Метро:</b> ${esc(b.name)}` : `${TYPE_ICON[b.type] || '🏠'} ${esc(b.name)}`).join('<br>')}</div>` : ''}
+      ${routes.length ? `<div class="cm-r">Метро отсюда: ${routes.map(r => `${esc(target(r.to))} [${esc(r.toCell)}] — ${r.cost} 💰`).join('; ')}</div>` : ''}`;
   }
 
   draw() {
@@ -145,9 +146,19 @@ export class CityMap {
       let i = 0;
       for (const b of c.buildings) {
         const bx = px + s * (0.25 + (i % 3) * 0.25), by = py + s * (0.35 + Math.floor(i / 3) * 0.3); i++;
-        g.fillStyle = b.type === 7 ? '#2e8a9a' : b.type === 8 ? '#7a2e2e' : '#e0a040';
-        g.beginPath(); g.arc(bx, by, Math.max(2, s * 0.09), 0, 7); g.fill();
-        if (tbld.has(b.id)) { g.strokeStyle = '#ffd34d'; g.lineWidth = 2; g.stroke(); }
+        if (b.type === 7) {
+          // станция метро: синий круг с «М», при крупном масштабе -- подпись
+          const r = Math.max(5, s * 0.16);
+          g.fillStyle = '#1a5fb4'; g.beginPath(); g.arc(bx, by, r, 0, 7); g.fill();
+          g.strokeStyle = '#fff'; g.lineWidth = Math.max(1, r * 0.18); g.stroke();
+          g.fillStyle = '#fff'; g.font = `bold ${Math.round(r * 1.3)}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('М', bx, by + r * 0.06);
+          g.textBaseline = 'alphabetic';
+          if (s > 46) { g.fillStyle = '#9cc8ff'; g.font = `${Math.round(Math.min(12, s * 0.16))}px sans-serif`; g.fillText(b.name.length > 18 ? b.name.slice(0, 17) + '…' : b.name, bx, by + r + 11, s * 1.6); }
+        } else {
+          g.fillStyle = b.type === 8 ? '#7a2e2e' : '#e0a040';
+          g.beginPath(); g.arc(bx, by, Math.max(2, s * 0.09), 0, 7); g.fill();
+        }
+        if (tbld.has(b.id)) { g.strokeStyle = '#ffd34d'; g.lineWidth = 2; g.beginPath(); g.arc(bx, by, Math.max(4, s * 0.14), 0, 7); g.stroke(); }
       }
       if (tcells.has(c.cell)) { g.strokeStyle = '#ffd34d'; g.lineWidth = 2; g.strokeRect(px + 2, py + 2, s - 4, s - 4); }
       if (s > 34 && c.walkable && c.name) {
