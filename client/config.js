@@ -3,6 +3,8 @@
 export const CLIENT_CONFIG = {
   // 0.18: id заметки GitHub Gist, куда DoomCity Server Manager пишет адрес сервера 2.5D (doomcity-server.json); пусто — адрес вводится на экране входа
   serverGist: "",
+  // …или публичная заметка этого владельца GitHub с файлом doomcity-server.json (Server Manager создаёт её сам)
+  serverGistOwner: "",
   chunkLoadRadius: 1,          // сколько соседних чанков держать загруженными
   monsterPollMs: 4000,         // как часто спрашивать у сервера список тварей в чанке
   aggroRadius: 7.5,            // с какого расстояния тварь бежит к игроку (косметика)

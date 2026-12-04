@@ -24,7 +24,7 @@ async function boot() {
   const seed = params.has('seed') ? +params.get('seed') : Date.now();
   let online = null;
   if (!usePhp && !params.has('offline') && !params.has('lab')) {
-    const conn = new ServerConnection({ gistId: CLIENT_CONFIG.serverGist || '' });
+    const conn = new ServerConnection({ gistId: CLIENT_CONFIG.serverGist || '', gistOwner: CLIENT_CONFIG.serverGistOwner || '' });
     let me = await restoreSession(conn);
     if (!me) { const r = await loginScreen({ conn }); if (r.mode === 'online') me = conn.me; }
     if (me) online = conn;

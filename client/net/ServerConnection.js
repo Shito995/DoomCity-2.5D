@@ -12,8 +12,8 @@ export class ServerError extends Error {
 }
 
 export class ServerConnection {
-  constructor({ gistId = '' } = {}) {
-    this.gistId = gistId;
+  constructor({ gistId = '', gistOwner = '' } = {}) {
+    this.gistId = gistId; this.gistOwner = gistOwner;
     this.base = store.get(LS.server);
     this.token = store.get(LS.token);
     this.me = null;
@@ -28,20 +28,27 @@ export class ServerConnection {
 
   setServer(url) { this.base = ServerConnection.clean(url); store.set(LS.server, this.base); }
 
-  /** Свежий адрес из Gist (если в сборке указан gistId). Не нашли — остаётся прежний. */
+  /** Свежий адрес сервера: заметка GitHub Gist «doomcity-server.json», которую при запуске пишет DoomCity Server Manager.
+   *  Заметка ищется по id (gistId) или среди публичных заметок владельца (gistOwner). Не нашли — остаётся прежний адрес. */
   async discover() {
-    if (!this.gistId) return this.base;
     try {
-      const r = await fetch(`https://api.github.com/gists/${this.gistId}`, { cache: 'no-store' });
-      const g = await r.json();
+      let id = this.gistId;
+      if (!id && this.gistOwner) {
+        const list = await (await fetch(`https://api.github.com/users/${this.gistOwner}/gists?per_page=30`, { cache: 'no-store' })).json();
+        id = (Array.isArray(list) ? list : []).find(g => g.files?.['doomcity-server.json'])?.id || '';
+      }
+      if (!id) return this.base;
+      const g = await (await fetch(`https://api.github.com/gists/${id}`, { cache: 'no-store' })).json();
       const info = JSON.parse(g.files?.['doomcity-server.json']?.content || '{}');
       if (info.url) this.setServer(info.url);
-    } catch { /* нет сети или Gist недоступен — пробуем прежний адрес */ }
+      this.discovered = !!info.url;
+    } catch { /* нет сети или GitHub недоступен — пробуем прежний адрес */ }
     return this.base;
   }
 
-  async call(method, path, body) {
-    if (!this.base) throw new ServerError('Укажите адрес сервера.', 'no_server');
+  async call(method, path, body, retried = false) {
+    if (!this.base) await this.discover();
+    if (!this.base) throw new ServerError('Сервер не найден. Запусти DoomCity Server Manager на компьютере и нажми «Запустить сервер».', 'no_server');
     const headers = { 'Content-Type': 'application/json' };
     if (this.token) headers.Authorization = 'Bearer ' + this.token;
     let res, data;
@@ -49,7 +56,10 @@ export class ServerConnection {
     try {
       res = await fetch(this.base + '/api/v1/' + path, { method, headers, body: body ? JSON.stringify(body) : undefined, signal: ctl.signal, cache: 'no-store' });
     } catch {
-      throw new ServerError('Сервер не отвечает. Проверьте адрес или запущен ли сервер.', 'offline');
+      // адрес туннеля меняется при каждом запуске сервера: узнаём свежий и пробуем ещё раз
+      clearTimeout(timer);
+      if (!retried) { const old = this.base; await this.discover(); if (this.base && this.base !== old) return this.call(method, path, body, true); }
+      throw new ServerError('Сервер сейчас не запущен. Запусти DoomCity Server Manager на компьютере и нажми «Запустить сервер».', 'offline');
     } finally { clearTimeout(timer); }
     try { data = await res.json(); } catch { throw new ServerError('Сервер ответил непонятно (это точно сервер игры?).', 'bad_reply', res.status); }
     if (!data.ok) {
