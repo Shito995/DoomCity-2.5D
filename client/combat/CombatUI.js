@@ -54,13 +54,13 @@ export class CombatUI {
     // журнал боя: новые строки внизу; свёрнут — 4 строки, развёрнут — 12 с прокруткой
     $('bLogTog').textContent = this.logOpen ? '▾' : '▴';
     $('bChat').classList.toggle('open', this.logOpen);
-    const lines = this.logLines.slice(0, this.logOpen ? 40 : 4).reverse();
+    const lines = this.logLines.slice(0, 40).reverse();   // свёрнут — видно сколько влезает в панель, выдвинут — больше с прокруткой
     $('blog').innerHTML = lines.map((x, i) => `<div class="${typeof x === 'object' ? x.cls : ''} ${i === lines.length - 1 ? 'new' : ''}">${esc(typeof x === 'object' ? x.text : x)}</div>`).join('');
     $('blog').scrollTop = $('blog').scrollHeight;
   }
 
-  show() { this.root.style.display = 'flex'; $('bChat').style.display = 'block'; this.logLines = []; this.full = []; this.showAll = false; $('blog').innerHTML = ''; document.body.classList.add('fighting'); }
-  hide() { this.root.style.display = 'none'; $('bChat').style.display = 'none'; $('bLogFull').style.display = 'none'; $('bMobInfo').style.display = 'none'; document.body.classList.remove('fighting'); }
+  show() { this.root.style.display = 'flex'; this.logOpen = false; this.logLines = []; this.full = []; this.showAll = false; $('blog').innerHTML = ''; document.body.classList.add('fighting'); }
+  hide() { this.root.style.display = 'none'; $('bLogFull').style.display = 'none'; $('bMobInfo').style.display = 'none'; document.body.classList.remove('fighting'); }
 
   // Короткая строка — в ленту под панелью; всё (с расчётами) — в полный журнал.
   event(ev, nameOf) {
@@ -83,7 +83,6 @@ export class CombatUI {
     if (lines.length === 1) lines.push({ text: 'Навыки не выросли, добычи нет.', cls: '' });
     for (const l of lines) { this.full.push({ text: l.text }); this.logLines.unshift(l); }
     this.logLines = this.logLines.slice(0, 40);
-    this.logOpen = true;
     this.drawLog();
   }
   log(text) {

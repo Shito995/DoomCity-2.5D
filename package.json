@@ -1,7 +1,7 @@
 {
   "name": "doomcity-2.5d",
   "private": true,
-  "version": "0.15.1",
+  "version": "0.15.2",
   "description": "Город без надежд — 2.5D клиент (Three.js) с отделённой игровой логикой и адаптерами Local/PHP",
   "type": "module",
   "scripts": {
