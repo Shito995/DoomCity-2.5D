@@ -130,5 +130,9 @@ process.on('SIGTERM', () => shutdown('SIGTERM'));
 // Server Manager останавливает процесс через stdin: строка «stop» — корректное сохранение (на Windows нет SIGTERM)
 process.stdin.on('data', (d) => { if (String(d).trim() === 'stop') shutdown('stop'); });
 
-await game.start();
+// база может подняться позже (перезапуск компьютера): ждём её, а не падаем
+for (let k = 1; ; k++) {
+  try { await game.start(); break; }
+  catch (e) { console.error(`[server] база недоступна (${e.message}), попытка ${k}; жду 5 с`); await new Promise(r => setTimeout(r, 5000)); }
+}
 server.listen(cfg.port, cfg.host, () => console.log(`[server] DoomCity 2.5D ${VERSION}: http://${cfg.host}:${cfg.port} (PHP: ${cfg.phpUrl})`));

@@ -61,9 +61,28 @@ export function loginScreen({ conn, allowOffline = true }) {
   });
 }
 
-/** Вход с сохранённым ключом (без экрана); null — нужен экран входа. */
-export async function restoreSession(conn) {
-  try { await conn.discover(); return await conn.restore(); } catch { return null; }
+/** Вход с сохранённым ключом (без экрана). Сервер не отвечает (перезапускается, новый адрес ещё не в заметке) —
+ *  ключ НЕ забываем, а несколько раз переспрашиваем адрес и пробуем снова; null — нужен экран входа. */
+export async function restoreSession(conn, { tries = 4, onWait = null } = {}) {
+  if (!conn.token) return null;
+  for (let k = 0; k < tries; k++) {
+    try { await conn.discover(); return await conn.restore(); }
+    catch (e) {
+      if (e.code === 'auth' || !conn.token) return null;          // ключ отозван — нужен вход
+      onWait?.(k + 1, tries);
+      await new Promise(r => setTimeout(r, 2500 * (k + 1)));
+    }
+  }
+  return null;
+}
+
+/** Ожидание сервера при запуске с сохранённым входом. */
+export function waitScreen() {
+  const el = document.createElement('div');
+  el.id = 'loginScreen';
+  el.innerHTML = '<div class="lgwrap mframe"><h1>Город без надежд</h1><div class="lgnote" style="text-align:center;font-size:15px">Подключение к серверу…</div></div>';
+  document.body.appendChild(el);
+  return { set: (t) => { const n = el.querySelector('.lgnote'); if (n) n.textContent = t; }, close: () => el.remove() };
 }
 
 export { ServerConnection };

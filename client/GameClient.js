@@ -255,8 +255,15 @@ export class GameClient {
     const menu = $('gmenu'); if (!menu || $('mAcc')) return;
     const b = document.createElement('button'); b.className = 'nbtn wide'; b.id = 'mAcc';
     b.textContent = this.online ? `Выйти из аккаунта ${this.online.me.account.login}` : 'Войти на сервер';
+    // подтверждение вторым нажатием: окно confirm() в приложении Android не показывается
+    let armed = 0;
     b.onclick = async () => {
-      if (this.online) { if (!confirm('Выйти из аккаунта?')) return; await this.online.logout(); }
+      if (this.online && Date.now() - armed > 4000) {
+        armed = Date.now(); b.textContent = 'Нажми ещё раз, чтобы выйти';
+        setTimeout(() => { if (Date.now() - armed >= 4000) b.textContent = `Выйти из аккаунта ${this.online.me.account.login}`; }, 4100);
+        return;
+      }
+      if (this.online) { b.disabled = true; b.textContent = 'Выход…'; await this.online.logout(); }
       location.reload();   // экран входа
     };
     menu.insertBefore(b, $('mHud'));

@@ -5,7 +5,7 @@ import { PHPGameAdapter } from '../adapters/php/PHPGameAdapter.js';
 import { ServerGameAdapter } from '../adapters/server/ServerGameAdapter.js';
 import { GameClient } from './GameClient.js';
 import { ServerConnection } from './net/ServerConnection.js';
-import { loginScreen, restoreSession } from './ui/LoginUI.js';
+import { loginScreen, restoreSession, waitScreen } from './ui/LoginUI.js';
 import { CLIENT_CONFIG } from './config.js';
 
 // Выбор адаптера:
@@ -26,7 +26,9 @@ async function boot() {
   let online = null;
   if (!usePhp && !params.has('offline') && !params.has('lab')) {
     const conn = new ServerConnection({ gistId: CLIENT_CONFIG.serverGist || '', gistOwner: CLIENT_CONFIG.serverGistOwner || '' });
-    let me = await restoreSession(conn);
+    const wait = conn.token ? waitScreen() : null;
+    let me = await restoreSession(conn, { onWait: (k, n) => wait?.set(`Сервер не отвечает, пробую ещё раз (${k}/${n})…`) });
+    wait?.close();
     if (!me) { const r = await loginScreen({ conn }); if (r.mode === 'online') me = conn.me; }
     if (me) online = conn;
   }
